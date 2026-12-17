@@ -136,10 +136,31 @@ describe('Email normalization & own-email detection', () => {
 });
 
 describe('Gmail hash & URL helpers', () => {
-  it('parses search hash and strips pagination suffixes', () => {
-    const res = gts.parseQueryFromHash('#search/in%3Ainbox+is%3Aunread/p4');
-    assert.equal(res.baseQuery, 'in:inbox is:unread');
-    assert.equal(res.isUnreadInbox, true);
+  it('parses search hash, strips pagination suffixes, and detects exact default view', () => {
+    const page1 = gts.parseQueryFromHash('#search/in%3Ainbox+is%3Aunread');
+    assert.equal(page1.baseQuery, 'in:inbox is:unread');
+    assert.equal(page1.isUnreadInbox, true);
+    assert.equal(page1.isDefaultView, true);
+
+    const reversed = gts.parseQueryFromHash('#search/is%3Aunread+in%3Ainbox/p1');
+    assert.equal(reversed.isDefaultView, true);
+
+    const laterPage = gts.parseQueryFromHash('#search/in%3Ainbox+is%3Aunread/p4');
+    assert.equal(laterPage.baseQuery, 'in:inbox is:unread');
+    assert.equal(laterPage.isUnreadInbox, true);
+    assert.equal(laterPage.isDefaultView, false);
+
+    const senderFiltered = gts.parseQueryFromHash(
+      '#search/in%3Ainbox+is%3Aunread+from%3Anews%40acme.com'
+    );
+    assert.equal(senderFiltered.isUnreadInbox, false);
+    assert.equal(senderFiltered.isDefaultView, false);
+
+    const subjectFiltered = gts.parseQueryFromHash(
+      '#search/in%3Ainbox+is%3Aunread+subject%3A%22Weekly+Digest%22'
+    );
+    assert.equal(subjectFiltered.isUnreadInbox, false);
+    assert.equal(subjectFiltered.isDefaultView, false);
   });
 
   it('maps standard Gmail views to base queries', () => {
@@ -161,16 +182,23 @@ describe('Gmail hash & URL helpers', () => {
     assert.equal(domQ, 'in:inbox is:unread from:@acme.com');
   });
 
-  it('computes reset hash to return to page 1 of in:inbox is:unread after scanning', () => {
-    const page1Hash = '#search/in%3Ainbox+is%3Aunread';
-    // From a paginated search page -> strip back to page 1
-    assert.equal(gts.buildResetUnreadInboxHash(`${page1Hash}/p12`, 12), page1Hash);
-    // From another view (e.g. #inbox) -> switch to page 1 of in:inbox is:unread
-    assert.equal(gts.buildResetUnreadInboxHash('#inbox', 3), page1Hash);
-    // If Gmail paginated without updating hash -> force /p1 so hashchange fires
-    assert.equal(gts.buildResetUnreadInboxHash(page1Hash, 5), `${page1Hash}/p1`);
-    // Already on page 1 after a single-page scan -> no redundant navigation
-    assert.equal(gts.buildResetUnreadInboxHash(page1Hash, 1), null);
+  it('computes Page 1 hash while keeping the current view and search terms', () => {
+    const defaultHash = '#search/in%3Ainbox+is%3Aunread';
+    const filteredHash = '#search/in%3Ainbox+is%3Aunread+from%3Anews%40acme.com';
+
+    // From a paginated default search -> Page 1 of default search
+    assert.equal(gts.buildFirstPageHash(`${defaultHash}/p12`, 12), defaultHash);
+    // From a paginated filtered search -> Page 1 of that SAME filtered search
+    assert.equal(gts.buildFirstPageHash(`${filteredHash}/p4`, 4), filteredHash);
+    // From a paginated non-search view -> Page 1 of that view
+    assert.equal(gts.buildFirstPageHash('#inbox/p3', 3), '#inbox');
+    // Single-page scan already on Page 1 -> keep view untouched (no navigation)
+    assert.equal(gts.buildFirstPageHash(filteredHash, 1), null);
+    assert.equal(gts.buildFirstPageHash(defaultHash, 1), null);
+    // Multi-page scan where Gmail didn't append /pN -> force /p1 on the SAME view
+    assert.equal(gts.buildFirstPageHash(filteredHash, 5), `${filteredHash}/p1`);
+    // Multi-page scan starting from /p1 -> toggle to base hash to force Page 1 reload
+    assert.equal(gts.buildFirstPageHash(`${filteredHash}/p1`, 5), filteredHash);
   });
 });
 

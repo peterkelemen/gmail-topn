@@ -127,55 +127,82 @@
 
   function parseQueryFromHash(hash) {
     if (typeof hash !== 'string' || !hash.trim()) {
-      return { baseQuery: DEFAULT_UNREAD_QUERY, isUnreadInbox: false, rawHash: hash || '' };
+      return {
+        baseQuery: DEFAULT_UNREAD_QUERY,
+        isUnreadInbox: false,
+        isDefaultView: false,
+        rawHash: hash || '',
+      };
     }
 
+    const pageMatch = hash.match(/\/p(\d+)$/i);
+    const pageNum = pageMatch ? parseInt(pageMatch[1], 10) : 1;
     const stripped = hash.replace(/^#/, '').replace(/\/p\d+$/i, '');
     const lower = stripped.toLowerCase();
 
     if (lower.startsWith('search/')) {
       const rawQuery = stripped.slice('search/'.length);
       const decoded = safeDecodeGmailPart(rawQuery).trim();
-      const qLower = decoded.toLowerCase();
-      const isUnreadInbox =
-        (qLower.includes('in:inbox') || qLower.includes('label:inbox')) &&
-        (qLower.includes('is:unread') || qLower.includes('label:unread'));
+      const tokens = decoded
+        .toLowerCase()
+        .split(/\s+/)
+        .filter(Boolean);
+      const hasInboxToken = tokens.some((t) => t === 'in:inbox' || t === 'label:inbox');
+      const hasUnreadToken = tokens.some((t) => t === 'is:unread' || t === 'label:unread');
+      const isUnreadInbox = tokens.length === 2 && hasInboxToken && hasUnreadToken;
+      const isDefaultView = isUnreadInbox && pageNum <= 1;
       return {
         baseQuery: decoded || DEFAULT_UNREAD_QUERY,
         isUnreadInbox,
+        isDefaultView,
         rawHash: hash,
       };
     }
 
     if (lower === 'inbox') {
-      return { baseQuery: 'in:inbox', isUnreadInbox: false, rawHash: hash };
+      return { baseQuery: 'in:inbox', isUnreadInbox: false, isDefaultView: false, rawHash: hash };
     }
     if (lower === 'starred') {
-      return { baseQuery: 'is:starred', isUnreadInbox: false, rawHash: hash };
+      return { baseQuery: 'is:starred', isUnreadInbox: false, isDefaultView: false, rawHash: hash };
     }
     if (lower === 'snoozed') {
-      return { baseQuery: 'is:snoozed', isUnreadInbox: false, rawHash: hash };
+      return { baseQuery: 'is:snoozed', isUnreadInbox: false, isDefaultView: false, rawHash: hash };
     }
     if (lower === 'imp') {
-      return { baseQuery: 'is:important', isUnreadInbox: false, rawHash: hash };
+      return { baseQuery: 'is:important', isUnreadInbox: false, isDefaultView: false, rawHash: hash };
     }
     if (lower === 'sent') {
-      return { baseQuery: 'in:sent', isUnreadInbox: false, rawHash: hash };
+      return { baseQuery: 'in:sent', isUnreadInbox: false, isDefaultView: false, rawHash: hash };
     }
     if (lower === 'all') {
-      return { baseQuery: 'in:anywhere', isUnreadInbox: false, rawHash: hash };
+      return { baseQuery: 'in:anywhere', isUnreadInbox: false, isDefaultView: false, rawHash: hash };
     }
     if (lower.startsWith('category/')) {
       const cat = stripped.slice('category/'.length).split('/')[0];
-      return { baseQuery: `in:inbox category:${cat}`, isUnreadInbox: false, rawHash: hash };
+      return {
+        baseQuery: `in:inbox category:${cat}`,
+        isUnreadInbox: false,
+        isDefaultView: false,
+        rawHash: hash,
+      };
     }
     if (lower.startsWith('label/')) {
       const lbl = safeDecodeGmailPart(stripped.slice('label/'.length));
       const formattedLbl = /\s/.test(lbl) ? `"${lbl}"` : lbl;
-      return { baseQuery: `label:${formattedLbl}`, isUnreadInbox: false, rawHash: hash };
+      return {
+        baseQuery: `label:${formattedLbl}`,
+        isUnreadInbox: false,
+        isDefaultView: false,
+        rawHash: hash,
+      };
     }
 
-    return { baseQuery: DEFAULT_UNREAD_QUERY, isUnreadInbox: false, rawHash: hash };
+    return {
+      baseQuery: DEFAULT_UNREAD_QUERY,
+      isUnreadInbox: false,
+      isDefaultView: false,
+      rawHash: hash,
+    };
   }
 
   function buildSenderQuery(baseQuery, target, isDomain) {
@@ -200,14 +227,19 @@
     return '#search/' + encodeURIComponent(query).replace(/%20/g, '+');
   }
 
-  function buildResetUnreadInboxHash(currentHash, pagesScanned) {
-    const defaultHash = buildGmailSearchHash(DEFAULT_UNREAD_QUERY);
-    const cur = typeof currentHash === 'string' ? currentHash : '';
-    if (cur !== defaultHash) {
-      return defaultHash;
+  function buildFirstPageHash(currentHash, pagesScanned) {
+    if (typeof currentHash !== 'string' || !currentHash.trim()) return null;
+    const trimmed = currentHash.trim();
+    const normalized = trimmed.startsWith('#') ? trimmed : '#' + trimmed;
+    const pageMatch = normalized.match(/\/p(\d+)$/i);
+    const pageNum = pageMatch ? parseInt(pageMatch[1], 10) : 1;
+    const baseHash = normalized.replace(/\/p\d+$/i, '');
+
+    if (pageNum > 1) {
+      return baseHash;
     }
     if (pagesScanned > 1) {
-      return defaultHash + '/p1';
+      return pageMatch ? baseHash : baseHash + '/p1';
     }
     return null;
   }
@@ -905,7 +937,7 @@
     buildSenderQuery,
     buildSubjectQuery,
     buildGmailSearchHash,
-    buildResetUnreadInboxHash,
+    buildFirstPageHash,
     buildGmailSearchUrl,
     escapeCsvCell,
     formatSendersCsv,
@@ -1346,14 +1378,28 @@
     ]
   );
 
-  // Banner when not on unread inbox
-  const viewBannerText = el('span', { style: { fontSize: '12px', color: '#1e3a8a' } });
+  // Banner showing active view & quick return to default Unread Inbox
+  const viewBannerText = el('span', {
+    style: {
+      fontSize: '12px',
+      color: '#1e3a8a',
+      flex: '1',
+      minWidth: '0',
+      overflow: 'hidden',
+      textOverflow: 'ellipsis',
+      whiteSpace: 'nowrap',
+    },
+  });
   const goUnreadBtn = makeBtn(
     'Go to Unread Inbox',
     { primary: true, compact: true },
     async () => {
       win.location.hash = buildGmailSearchHash(DEFAULT_UNREAD_QUERY);
-      state.statusMessage = 'Navigating to in:inbox is:unread…';
+      if (state.threads.size === 0) {
+        state.statusMessage = 'Navigating to in:inbox is:unread…';
+      } else {
+        showFeedback('Opened in:inbox is:unread');
+      }
       renderStatus();
       await sleep(1200);
       refreshViewContext();
@@ -1707,11 +1753,13 @@
       state.scannedBaseQuery = info.baseQuery;
       state.originAndPath = win.location.origin + win.location.pathname;
     }
-    if (info.isUnreadInbox) {
+    if (info.isDefaultView) {
       viewBannerText.textContent = `Active view: ${info.baseQuery}`;
+      viewBannerText.title = viewBannerText.textContent;
       goUnreadBtn.style.display = 'none';
     } else {
-      viewBannerText.textContent = `Current view: ${info.baseQuery} (switch to Unread Inbox?)`;
+      viewBannerText.textContent = `Current view: ${info.baseQuery}`;
+      viewBannerText.title = viewBannerText.textContent;
       goUnreadBtn.style.display = 'inline-block';
     }
     renderStatus();
@@ -2143,9 +2191,9 @@
       }
       recomputeSummary();
       if (state.pagesScanned > 0) {
-        const resetHash = buildResetUnreadInboxHash(win.location.hash, state.pagesScanned);
-        if (resetHash) {
-          win.location.hash = resetHash;
+        const firstPageHash = buildFirstPageHash(win.location.hash, state.pagesScanned);
+        if (firstPageHash) {
+          win.location.hash = firstPageHash;
         }
       }
       renderStatus();
