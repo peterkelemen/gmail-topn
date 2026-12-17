@@ -19,6 +19,24 @@
   const DEFAULT_UNREAD_QUERY = 'in:inbox is:unread';
   const PANEL_ID = 'gts-floating-panel';
   const PILL_ID = 'gts-minimized-pill';
+  const DEFAULT_PANEL_WIDTH = 520;
+  const DEFAULT_PANEL_HEIGHT = 560;
+  const MIN_PANEL_WIDTH = 360;
+  const MIN_PANEL_HEIGHT = 300;
+  const VIEWPORT_MARGIN = 32;
+
+  function clampPanelSize(width, height, viewportWidth, viewportHeight) {
+    const vpW = Number.isFinite(viewportWidth) && viewportWidth > 0 ? viewportWidth : 1280;
+    const vpH = Number.isFinite(viewportHeight) && viewportHeight > 0 ? viewportHeight : 800;
+    const maxW = Math.max(MIN_PANEL_WIDTH, vpW - VIEWPORT_MARGIN);
+    const maxH = Math.max(MIN_PANEL_HEIGHT, vpH - VIEWPORT_MARGIN);
+    const rawW = Number.isFinite(width) ? width : DEFAULT_PANEL_WIDTH;
+    const rawH = Number.isFinite(height) ? height : DEFAULT_PANEL_HEIGHT;
+    return {
+      width: Math.round(Math.min(maxW, Math.max(MIN_PANEL_WIDTH, rawW))),
+      height: Math.round(Math.min(maxH, Math.max(MIN_PANEL_HEIGHT, rawH))),
+    };
+  }
 
   // ---------------------------------------------------------------------------
   // Pure helpers: normalization, URL / query builders, CSV & HTML formatters
@@ -893,6 +911,7 @@
     findOlderButton,
     isGmailLoading,
     clickClosureButton,
+    clampPanelSize,
   };
 
   // Support Node.js test imports without launching browser UI
@@ -1023,15 +1042,25 @@
   // Build Floating UI Panel
   // ---------------------------------------------------------------------------
 
+  const initialSize = clampPanelSize(
+    DEFAULT_PANEL_WIDTH,
+    DEFAULT_PANEL_HEIGHT,
+    win.innerWidth,
+    win.innerHeight
+  );
+
   const panel = el('div', {
     id: PANEL_ID,
     style: {
       position: 'fixed',
       right: '20px',
       bottom: '20px',
-      width: '520px',
-      maxWidth: 'calc(100vw - 32px)',
-      maxHeight: '82vh',
+      width: `${initialSize.width}px`,
+      height: `${initialSize.height}px`,
+      minWidth: `${MIN_PANEL_WIDTH}px`,
+      minHeight: `${MIN_PANEL_HEIGHT}px`,
+      maxWidth: `calc(100vw - ${VIEWPORT_MARGIN}px)`,
+      maxHeight: `calc(100vh - ${VIEWPORT_MARGIN}px)`,
       display: 'flex',
       flexDirection: 'column',
       background: '#ffffff',
@@ -1043,8 +1072,139 @@
       fontSize: '13px',
       zIndex: '2147483640',
       overflow: 'hidden',
+      boxSizing: 'border-box',
     },
   });
+
+  function applyPanelSize(width, height) {
+    const clamped = clampPanelSize(width, height, win.innerWidth, win.innerHeight);
+    panel.style.width = `${clamped.width}px`;
+    panel.style.height = `${clamped.height}px`;
+    return clamped;
+  }
+
+  function attachResizeHandle(handleEl, axes, cursor) {
+    const idleBg = handleEl.style.background || 'transparent';
+    const hoverBg = axes === 'both' ? 'rgba(255, 255, 255, 0.22)' : 'rgba(26, 115, 232, 0.22)';
+
+    handleEl.addEventListener('mouseenter', () => {
+      handleEl.style.background = hoverBg;
+    });
+    handleEl.addEventListener('mouseleave', () => {
+      handleEl.style.background = idleBg;
+    });
+    handleEl.addEventListener('dblclick', (e) => {
+      e.preventDefault();
+      applyPanelSize(DEFAULT_PANEL_WIDTH, DEFAULT_PANEL_HEIGHT);
+    });
+
+    handleEl.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+
+      const rect = panel.getBoundingClientRect();
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const startWidth = rect.width;
+      const startHeight = rect.height;
+      const prevUserSelect = doc.body.style.userSelect;
+      const prevCursor = doc.body.style.cursor;
+
+      doc.body.style.userSelect = 'none';
+      doc.body.style.cursor = cursor;
+
+      function onMouseMove(moveEvent) {
+        const nextW =
+          axes === 'x' || axes === 'both'
+            ? startWidth + (startX - moveEvent.clientX)
+            : startWidth;
+        const nextH =
+          axes === 'y' || axes === 'both'
+            ? startHeight + (startY - moveEvent.clientY)
+            : startHeight;
+        applyPanelSize(nextW, nextH);
+      }
+
+      function onMouseUp() {
+        doc.body.style.userSelect = prevUserSelect;
+        doc.body.style.cursor = prevCursor;
+        handleEl.style.background = idleBg;
+        win.removeEventListener('mousemove', onMouseMove);
+        win.removeEventListener('mouseup', onMouseUp);
+        win.removeEventListener('blur', onMouseUp);
+      }
+
+      win.addEventListener('mousemove', onMouseMove);
+      win.addEventListener('mouseup', onMouseUp);
+      win.addEventListener('blur', onMouseUp);
+    });
+  }
+
+  const resizeLeftHandle = el('div', {
+    title: 'Drag to resize width (double-click to reset)',
+    style: {
+      position: 'absolute',
+      left: '0',
+      top: '16px',
+      bottom: '0',
+      width: '7px',
+      cursor: 'ew-resize',
+      zIndex: '5',
+      background: 'transparent',
+    },
+  });
+
+  const resizeTopHandle = el('div', {
+    title: 'Drag to resize height (double-click to reset)',
+    style: {
+      position: 'absolute',
+      top: '0',
+      left: '16px',
+      right: '0',
+      height: '7px',
+      cursor: 'ns-resize',
+      zIndex: '5',
+      background: 'transparent',
+    },
+  });
+
+  const resizeCornerHandle = el(
+    'div',
+    {
+      title: 'Drag to resize width & height (double-click to reset)',
+      style: {
+        position: 'absolute',
+        top: '0',
+        left: '0',
+        width: '18px',
+        height: '18px',
+        cursor: 'nwse-resize',
+        zIndex: '6',
+        background: 'transparent',
+        borderTopLeftRadius: '12px',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+      },
+    },
+    [
+      el('div', {
+        style: {
+          width: '8px',
+          height: '8px',
+          borderTop: '2px solid rgba(255, 255, 255, 0.75)',
+          borderLeft: '2px solid rgba(255, 255, 255, 0.75)',
+          borderTopLeftRadius: '2px',
+          pointerEvents: 'none',
+        },
+      }),
+    ]
+  );
+
+  attachResizeHandle(resizeLeftHandle, 'x', 'ew-resize');
+  attachResizeHandle(resizeTopHandle, 'y', 'ns-resize');
+  attachResizeHandle(resizeCornerHandle, 'both', 'nwse-resize');
 
   const pill = el('button', {
     id: PILL_ID,
@@ -1156,10 +1316,11 @@
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        padding: '10px 14px',
+        padding: '10px 14px 10px 22px',
         background: '#1a73e8',
         color: '#ffffff',
         gap: '8px',
+        flexShrink: '0',
       },
     },
     [
@@ -1195,6 +1356,7 @@
         padding: '8px 14px',
         background: '#eff6ff',
         borderBottom: '1px solid #bfdbfe',
+        flexShrink: '0',
       },
     },
     [viewBannerText, goUnreadBtn]
@@ -1275,6 +1437,7 @@
         flexDirection: 'column',
         gap: '8px',
         background: '#f9fafb',
+        flexShrink: '0',
       },
     },
     [
@@ -1311,6 +1474,7 @@
         padding: '8px 14px',
         borderBottom: '1px solid #e5e7eb',
         background: '#ffffff',
+        flexShrink: '0',
       },
     },
     [statusLine, metricsLine]
@@ -1357,6 +1521,7 @@
         padding: '8px 14px',
         borderBottom: '1px solid #e5e7eb',
         background: '#f9fafb',
+        flexShrink: '0',
       },
     },
     [sendersTabBtn, domainsTabBtn, subjectsTabBtn, filterInput]
@@ -1365,11 +1530,10 @@
   // Results container
   const resultsContainer = el('div', {
     style: {
-      flex: '1',
+      flex: '1 1 auto',
       overflowY: 'auto',
       padding: '6px 14px',
-      minHeight: '140px',
-      maxHeight: '380px',
+      minHeight: '80px',
       background: '#ffffff',
     },
   });
@@ -1405,6 +1569,7 @@
         padding: '9px 14px',
         borderTop: '1px solid #e5e7eb',
         background: '#f9fafb',
+        flexShrink: '0',
       },
     },
     [
@@ -1496,6 +1661,9 @@
     ]
   );
 
+  panel.appendChild(resizeLeftHandle);
+  panel.appendChild(resizeTopHandle);
+  panel.appendChild(resizeCornerHandle);
   panel.appendChild(header);
   panel.appendChild(viewBanner);
   panel.appendChild(controlsBar);
@@ -1506,6 +1674,13 @@
 
   doc.body.appendChild(panel);
   doc.body.appendChild(pill);
+
+  win.addEventListener('resize', () => {
+    const rect = panel.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      applyPanelSize(rect.width, rect.height);
+    }
+  });
 
   // ---------------------------------------------------------------------------
   // Rendering
@@ -1970,6 +2145,7 @@
       refreshViewContext();
     },
     minimize: () => setMinimized(true),
+    setSize: (w, h) => applyPanelSize(w, h),
     start: () => startScan(),
     pause: () => togglePause(),
     stop: () => stopScan(),

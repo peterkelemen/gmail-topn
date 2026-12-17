@@ -439,6 +439,12 @@ describe('Aggregation, deduplication & exports', () => {
     assert.ok(html.includes('<h2>Top 1 Subjects</h2>'));
     assert.ok(html.includes('Unique subjects: <strong>1</strong>'));
   });
+
+  it('clamps panel resize dimensions within minimum and viewport bounds', () => {
+    assert.deepEqual(gts.clampPanelSize(700, 620, 1440, 900), { width: 700, height: 620 });
+    assert.deepEqual(gts.clampPanelSize(120, 100, 1440, 900), { width: 360, height: 300 });
+    assert.deepEqual(gts.clampPanelSize(2000, 1500, 1200, 800), { width: 1168, height: 768 });
+  });
 });
 
 describe('Security & Trusted Types compliance', () => {
