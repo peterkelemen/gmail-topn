@@ -160,6 +160,18 @@ describe('Gmail hash & URL helpers', () => {
     const domQ = gts.buildSenderQuery('in:inbox is:unread', 'acme.com', true);
     assert.equal(domQ, 'in:inbox is:unread from:@acme.com');
   });
+
+  it('computes reset hash to return to page 1 of in:inbox is:unread after scanning', () => {
+    const page1Hash = '#search/in%3Ainbox+is%3Aunread';
+    // From a paginated search page -> strip back to page 1
+    assert.equal(gts.buildResetUnreadInboxHash(`${page1Hash}/p12`, 12), page1Hash);
+    // From another view (e.g. #inbox) -> switch to page 1 of in:inbox is:unread
+    assert.equal(gts.buildResetUnreadInboxHash('#inbox', 3), page1Hash);
+    // If Gmail paginated without updating hash -> force /p1 so hashchange fires
+    assert.equal(gts.buildResetUnreadInboxHash(page1Hash, 5), `${page1Hash}/p1`);
+    // Already on page 1 after a single-page scan -> no redundant navigation
+    assert.equal(gts.buildResetUnreadInboxHash(page1Hash, 1), null);
+  });
 });
 
 describe('Gmail DOM extraction & resilience', () => {

@@ -200,6 +200,18 @@
     return '#search/' + encodeURIComponent(query).replace(/%20/g, '+');
   }
 
+  function buildResetUnreadInboxHash(currentHash, pagesScanned) {
+    const defaultHash = buildGmailSearchHash(DEFAULT_UNREAD_QUERY);
+    const cur = typeof currentHash === 'string' ? currentHash : '';
+    if (cur !== defaultHash) {
+      return defaultHash;
+    }
+    if (pagesScanned > 1) {
+      return defaultHash + '/p1';
+    }
+    return null;
+  }
+
   function buildGmailSearchUrl(originAndPath, query) {
     const base = (originAndPath || 'https://mail.google.com/mail/u/0/').replace(/#.*$/, '');
     return base + buildGmailSearchHash(query);
@@ -893,6 +905,7 @@
     buildSenderQuery,
     buildSubjectQuery,
     buildGmailSearchHash,
+    buildResetUnreadInboxHash,
     buildGmailSearchUrl,
     escapeCsvCell,
     formatSendersCsv,
@@ -1019,6 +1032,7 @@
     filterText: '',
     pagesScanned: 0,
     startedAt: 0,
+    finishedAt: 0,
     statusMessage: 'Ready. Go to Unread Inbox or scan your current Gmail view.',
     currentViewQuery: parseQueryFromHash(win.location.hash).baseQuery,
     scannedBaseQuery: parseQueryFromHash(win.location.hash).baseQuery,
@@ -1705,8 +1719,8 @@
 
   function renderStatus() {
     statusLine.textContent = state.statusMessage;
-    const range = extractPageRangeInfo(doc, win);
-    const elapsedSec = state.startedAt ? Math.max(0, Math.round((Date.now() - state.startedAt) / 1000)) : 0;
+    const endTs = state.scanning ? Date.now() : state.finishedAt || Date.now();
+    const elapsedSec = state.startedAt ? Math.max(0, Math.round((endTs - state.startedAt) / 1000)) : 0;
     const parts = [
       `Pages: ${state.pagesScanned}`,
       `Unique threads: ${state.threads.size.toLocaleString()}`,
@@ -1716,8 +1730,11 @@
       parts.push(`Domains: ${state.summary.domains.length.toLocaleString()}`);
       parts.push(`Subjects: ${state.summary.subjects.length.toLocaleString()}`);
     }
-    if (range && range.text) {
-      parts.push(`Gmail view: ${range.text}`);
+    if (state.scanning || state.pagesScanned === 0) {
+      const range = extractPageRangeInfo(doc, win);
+      if (range && range.text) {
+        parts.push(`Gmail view: ${range.text}`);
+      }
     }
     if (state.startedAt) {
       parts.push(`Elapsed: ${elapsedSec}s`);
@@ -2052,6 +2069,7 @@
     state.doneKeys.clear();
     state.pagesScanned = 0;
     state.startedAt = Date.now();
+    state.finishedAt = 0;
     state.scanning = true;
     state.paused = false;
     state.stopped = false;
@@ -2082,7 +2100,7 @@
         renderResults();
 
         if (state.maxPages > 0 && state.pagesScanned >= state.maxPages) {
-          state.statusMessage = `Reached max pages cap (${state.maxPages}). Showing top senders from ${state.threads.size.toLocaleString()} threads.`;
+          state.statusMessage = `Reached max pages cap (${state.maxPages}). Showing top results from ${state.threads.size.toLocaleString()} threads.`;
           break;
         }
 
@@ -2114,15 +2132,22 @@
         }
       }
     } catch (err) {
-      console.error('[Gmail Top Senders] Scan error:', err);
+      console.error('[Gmail Top N] Scan error:', err);
       state.statusMessage = `Error during scan: ${err && err.message ? err.message : String(err)} (kept ${state.threads.size} threads).`;
     } finally {
       state.scanning = false;
       state.paused = false;
+      state.finishedAt = Date.now();
       if (state.stopped && !state.statusMessage.includes('stopped')) {
-        state.statusMessage = `Scan stopped. Showing top senders from ${state.threads.size.toLocaleString()} threads.`;
+        state.statusMessage = `Scan stopped. Showing top results from ${state.threads.size.toLocaleString()} threads.`;
       }
       recomputeSummary();
+      if (state.pagesScanned > 0) {
+        const resetHash = buildResetUnreadInboxHash(win.location.hash, state.pagesScanned);
+        if (resetHash) {
+          win.location.hash = resetHash;
+        }
+      }
       renderStatus();
       renderResults();
     }

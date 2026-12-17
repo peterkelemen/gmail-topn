@@ -40,6 +40,7 @@ A floating **Gmail Top N** panel appears in the bottom-right corner:
 2. Optionally adjust **Top N** (default `50`), **Max pages** (`0` = scan everything), or **Delay ms** (default `350`).
 3. Click **Start Scan**.
    - You can **Pause / Resume** or **Stop** at any time — all threads scanned so far are kept and ranked immediately.
+   - When the scan finishes, Gmail automatically resets back to page 1 of `in:inbox is:unread`.
 
 ---
 
