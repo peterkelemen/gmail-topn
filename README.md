@@ -1,0 +1,82 @@
+# Gmail Top Senders Analyzer (Advanced Protection Compatible)
+
+A self-contained, zero-dependency browser console script that scans your unread Gmail inbox threads and ranks your **Top N Senders** and **Top N Domains** — with one-click links to open each sender in Gmail and exports to CSV, TSV, HTML, and JSON.
+
+## Why Not Google Apps Script or Gmail API?
+
+Accounts enrolled in **Google's Advanced Protection Program (APP)** block unverified OAuth apps and custom Google Apps Scripts (`GmailApp`) from accessing Gmail (`Error 400: policy_enforced` / *"This app is blocked"*).
+
+This script works cleanly with APP without weakening your security:
+- **Zero third-party OAuth or API tokens** — runs directly inside your already-authenticated `mail.google.com` browser tab.
+- **Zero external network requests** — 100% local in-memory analysis.
+- **Trusted Types & CSP compliant** — uses pure DOM APIs (`createElement`/`textContent`, zero `innerHTML` or `eval`).
+
+---
+
+## Quick Start (macOS)
+
+### 1. (Recommended) Speed up scanning 2×
+In Gmail, open **Settings (gear icon) → See all settings → General → Maximum page size** and set it to **100 conversations per page**, then click **Save Changes** at the bottom.
+*(5,000 unread threads = ~50 pages, taking roughly 1–2 minutes.)*
+
+### 2. Copy the script to your clipboard
+From this directory in Terminal:
+```bash
+pbcopy < gmail-top-senders.js
+```
+
+### 3. Run in Gmail's DevTools Console
+1. Open [Gmail](https://mail.google.com) in Chrome, Safari, or Firefox.
+2. Open the JavaScript Console:
+   - **Chrome / Edge / Brave:** `Cmd + Option + J`
+   - **Firefox:** `Cmd + Option + K`
+   - **Safari:** Enable *Settings → Advanced → Show features for web developers*, then press `Cmd + Option + C`
+3. Paste (`Cmd + V`) and press `Enter`.
+   - *Chrome note:* The first time you paste into DevTools, Chrome may ask you to type `allow pasting` and press `Enter` before pasting.
+
+### 4. Scan your unread inbox
+A floating **Gmail Top Senders** panel appears in the bottom-right corner:
+1. Click **Go to Unread Inbox** (navigates to `in:inbox is:unread`), or stay on any custom Gmail search (e.g., `in:inbox is:unread older_than:6m` or `category:promotions is:unread`).
+2. Optionally adjust **Top N** (default `50`), **Max pages** (`0` = scan everything), or **Delay ms** (default `350`).
+3. Click **Start Scan**.
+   - You can **Pause / Resume** or **Stop** at any time — all threads scanned so far are kept and ranked immediately.
+
+---
+
+## Fast Inbox Cleanup Workflow
+
+Once the scan finishes (or even while paused):
+
+1. Switch between **Top Senders** (individual email addresses) and **Top Domains** (rolls up e.g. `alerts@`, `orders@`, `noreply@` under `@company.com`).
+2. Click **Open** next to a top sender (or `Cmd + Click` to open in a new tab). Gmail filters directly to `in:inbox is:unread from:<sender>`.
+3. Click **Minimize** on the panel if you want extra screen space.
+4. In Gmail, click the top-left **Select All** checkbox → click **"Select all conversations that match this search"** → **Archive**, **Delete**, or **More → Filter messages like these**.
+5. Restore the panel from the floating pill, check off the sender's checkbox, and move to the next one.
+
+---
+
+## Export Options
+
+All exports are generated locally in your browser:
+- **CSV** — All senders with rank, email, display name, domain, unread thread count, `%`, sample subject, Gmail query, and direct multi-account Gmail URL.
+- **Domains CSV** — Domain rollup with unique sender counts and top addresses per domain.
+- **HTML Report** — Downloadable offline checklist with clickable Gmail links and checkboxes you can keep after closing the tab.
+- **Copy TSV** — Copies the current Top N tab directly to your clipboard for pasting into Google Sheets or Excel.
+- **JSON** — Full scan dataset.
+- **Console Table** — Prints the Top N table directly in DevTools Console.
+
+You can also interact from the DevTools Console via `window.__gmailTopSenders`:
+```js
+__gmailTopSenders.getTopSenders(25)
+__gmailTopSenders.getTopDomains(25)
+__gmailTopSenders.show()
+```
+
+---
+
+## Running Automated Tests
+
+Requires Node.js (zero external dependencies):
+```bash
+node --test test/gmail-top-senders.test.js
+```
