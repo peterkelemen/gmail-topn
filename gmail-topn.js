@@ -1026,9 +1026,9 @@
     stopped: false,
     minimized: false,
     activeTab: 'senders', // 'senders' | 'domains' | 'subjects'
-    topN: 50,
+    topN: 10,
     maxPages: 0, // 0 = unlimited
-    delayMs: 350,
+    delayMs: 0,
     filterText: '',
     pagesScanned: 0,
     startedAt: 0,
@@ -1391,7 +1391,7 @@
     },
     onChange: (e) => {
       const val = parseInt(e.target.value, 10);
-      state.topN = Number.isFinite(val) && val > 0 ? val : 50;
+      state.topN = Number.isFinite(val) && val > 0 ? val : 10;
       renderResults();
     },
   });
@@ -1417,7 +1417,7 @@
 
   const delayInput = el('input', {
     type: 'number',
-    min: '100',
+    min: '0',
     max: '5000',
     step: '50',
     value: String(state.delayMs),
@@ -1431,7 +1431,7 @@
     },
     onChange: (e) => {
       const val = parseInt(e.target.value, 10);
-      state.delayMs = Number.isFinite(val) && val >= 100 ? val : 350;
+      state.delayMs = Number.isFinite(val) && val >= 0 ? val : 0;
     },
   });
 
