@@ -13,19 +13,34 @@ This script works cleanly with APP without weakening your security:
 
 ---
 
-## Quick Start (macOS)
+## Quick Start
 
-### 1. (Recommended) Speed up scanning 2×
+### Option A: One-Click Bookmarklet (Recommended — No Console Needed)
+
+Host this repository via **GitHub Pages** (*Repo Settings → Pages → Source: Deploy from a branch → `main` / `/ (root)`*):
+1. Open the GitHub Pages site (`index.html`), which automatically builds the self-contained bookmarklet live from `gmail-topn.js`.
+2. Show your Bookmarks Bar (`Cmd + Shift + B` on macOS, `Ctrl + Shift + B` on Windows/Linux).
+3. Drag the **Gmail Top N** button onto your Bookmarks Bar (or click **Copy Bookmarklet URL** and add a bookmark manually).
+4. Open [Gmail](https://mail.google.com) and click **Gmail Top N** in your Bookmarks Bar!
+
+You can also generate the bookmarklet URL directly from Terminal:
+```bash
+node scripts/build-bookmarklet.js | pbcopy
+```
+
+### Option B: DevTools Console (macOS)
+
+#### 1. (Recommended) Speed up scanning 2×
 In Gmail, open **Settings (gear icon) → See all settings → General → Maximum page size** and set it to **100 conversations per page**, then click **Save Changes** at the bottom.
 *(5,000 unread threads = ~50 pages, taking roughly 1–2 minutes.)*
 
-### 2. Copy the script to your clipboard
+#### 2. Copy the script to your clipboard
 From this directory in Terminal:
 ```bash
 pbcopy < gmail-topn.js
 ```
 
-### 3. Run in Gmail's DevTools Console
+#### 3. Run in Gmail's DevTools Console
 1. Open [Gmail](https://mail.google.com) in Chrome, Safari, or Firefox.
 2. Open the JavaScript Console:
    - **Chrome / Edge / Brave:** `Cmd + Option + J`
@@ -34,7 +49,7 @@ pbcopy < gmail-topn.js
 3. Paste (`Cmd + V`) and press `Enter`.
    - *Chrome note:* The first time you paste into DevTools, Chrome may ask you to type `allow pasting` and press `Enter` before pasting.
 
-### 4. Scan your unread inbox
+### Scanning Your Unread Inbox
 A floating **Gmail Top N** panel appears in the bottom-right corner:
 1. Click **Go to Unread Inbox** (navigates to `in:inbox is:unread`), or stay on any custom Gmail search (e.g., `in:inbox is:unread older_than:6m` or `category:promotions is:unread`).
 2. Optionally adjust **Top N** (default `10`), **Max pages** (`0` = scan everything), or **Delay ms** (default `0`).

@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gmail Top N — Bookmarklet Installer</title>
+  <style>
+    :root {
+      --blue: #1a73e8;
+      --blue-dark: #1557b0;
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #475569;
+      --green: #059669;
+      --amber-bg: #fffbeb;
+      --amber-border: #fde68a;
+      --amber-text: #92400e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+    }
+    main {
+      max-width: 760px;
+      margin: 40px auto;
+      padding: 0 20px 60px;
+    }
+    .hero {
+      text-align: center;
+      margin-bottom: 28px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 4px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--blue);
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+    h1 {
+      margin: 0 0 10px;
+      font-size: 32px;
+      letter-spacing: -0.02em;
+    }
+    .lead {
+      margin: 0 auto;
+      max-width: 580px;
+      color: var(--muted);
+      font-size: 16px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 24px;
+      margin-bottom: 18px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+    .install-box {
+      text-align: center;
+      padding: 28px 20px;
+      border: 2px dashed #cbd5e1;
+      border-radius: 12px;
+      background: #f8fafc;
+    }
+    .bookmarklet-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 13px 24px;
+      background: var(--blue);
+      color: #ffffff;
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 16px;
+      border-radius: 999px;
+      box-shadow: 0 6px 18px rgba(26, 115, 232, 0.28);
+      cursor: grab;
+      user-select: none;
+      transition: transform 0.12s ease, background 0.12s ease;
+    }
+    .bookmarklet-btn:hover {
+      background: var(--blue-dark);
+      transform: translateY(-1px);
+    }
+    .bookmarklet-btn:active {
+      cursor: grabbing;
+    }
+    .bookmarklet-btn[aria-disabled="true"] {
+      opacity: 0.5;
+      pointer-events: none;
+    }
+    .drag-hint {
+      margin: 12px 0 0;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+    .status {
+      margin-top: 12px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .status.ok { color: var(--green); font-weight: 500; }
+    .status.warn {
+      margin-top: 14px;
+      padding: 10px 14px;
+      background: var(--amber-bg);
+      border: 1px solid var(--amber-border);
+      border-radius: 8px;
+      color: var(--amber-text);
+      text-align: left;
+    }
+    .actions {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 16px;
+    }
+    .secondary-btn {
+      padding: 7px 14px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text);
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    .secondary-btn:hover {
+      background: #f1f5f9;
+    }
+    h2 {
+      margin: 0 0 12px;
+      font-size: 18px;
+    }
+    ol {
+      margin: 0;
+      padding-left: 20px;
+    }
+    li {
+      margin-bottom: 8px;
+      color: var(--muted);
+    }
+    li strong { color: var(--text); }
+    kbd {
+      display: inline-block;
+      padding: 1px 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      border-radius: 5px;
+      color: var(--text);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+      margin-top: 10px;
+    }
+    .pill-card {
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .pill-card strong {
+      display: block;
+      color: var(--text);
+      margin-bottom: 3px;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12.5px;
+      background: #f1f5f9;
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+    footer {
+      text-align: center;
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-top: 24px;
+    }
+    footer a { color: var(--blue); text-decoration: none; }
+    footer a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <main>
+    <section class="hero">
+      <div class="badge">Works with Google Advanced Protection</div>
+      <h1>Gmail Top N</h1>
+      <p class="lead">
+        Find the top senders, domains, and recurring subjects cluttering your unread Gmail inbox —
+        100% locally in your browser, with zero sign-ins or extensions.
+      </p>
+    </section>
+
+    <section class="card">
+      <div class="install-box">
+        <a id="bookmarklet-link" class="bookmarklet-btn" href="#" aria-disabled="true">
+          Gmail Top N
+        </a>
+        <p class="drag-hint">
+          Drag the blue button above onto your browser's <strong>Bookmarks Bar</strong>.
+        </p>
+        <div id="status" class="status">Building bookmarklet from <code>gmail-topn.js</code>…</div>
+        <div class="actions">
+          <button id="copy-btn" class="secondary-btn" type="button" disabled>Copy Bookmarklet URL</button>
+          <a class="secondary-btn" href="./gmail-topn.js" target="_blank" rel="noopener">View Source (gmail-topn.js)</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>How to Use (30 Seconds)</h2>
+      <ol>
+        <li>
+          <strong>Show your Bookmarks Bar:</strong> press <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> on macOS
+          or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> on Windows/Linux.
+        </li>
+        <li>
+          <strong>Drag "Gmail Top N"</strong> from the box above onto your Bookmarks Bar.
+          <em>(Or click "Copy Bookmarklet URL", right-click your Bookmarks Bar → Add Page, and paste it into the URL field.)</em>
+        </li>
+        <li>
+          <strong>Open <a href="https://mail.google.com" target="_blank" rel="noopener">Gmail</a></strong>
+          and click <strong>Gmail Top N</strong> in your Bookmarks Bar. A floating panel opens in the bottom-right corner.
+        </li>
+        <li>
+          <strong>Scan &amp; clean up:</strong> click <strong>Go to Unread Inbox</strong> → <strong>Start Scan</strong>,
+          then click <strong>Open</strong> next to any top sender, domain, or subject to bulk-archive, delete, or filter.
+        </li>
+      </ol>
+      <p style="margin: 12px 0 0; font-size: 13px; color: var(--muted);">
+        <strong>Speed tip:</strong> In Gmail Settings → General → <em>Maximum page size</em>, set <strong>100 conversations per page</strong> for 2× faster scanning.
+      </p>
+    </section>
+
+    <section class="card">
+      <h2>Privacy &amp; Security</h2>
+      <div class="grid">
+        <div class="pill-card">
+          <strong>Advanced Protection Ready</strong>
+          Uses zero OAuth scopes or Apps Script permissions, so it works seamlessly with Google's Advanced Protection Program.
+        </div>
+        <div class="pill-card">
+          <strong>100% Local Execution</strong>
+          Runs purely inside your open Gmail tab. Makes zero external network requests — your emails never leave your browser.
+        </div>
+        <div class="pill-card">
+          <strong>Always Up to Date</strong>
+          Built directly from <code>gmail-topn.js</code> right in this repository so you can audit every line before dragging.
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      Open source · Built from <a href="./gmail-topn.js">gmail-topn.js</a>
+    </footer>
+  </main>
+
+  <script src="./bookmarklet.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      const linkEl = document.getElementById('bookmarklet-link');
+      const statusEl = document.getElementById('status');
+      const copyBtn = document.getElementById('copy-btn');
+      let bookmarkletUrl = '';
+
+      linkEl.addEventListener('click', function (e) {
+        e.preventDefault();
+        if (!bookmarkletUrl) return;
+        statusEl.className = 'status warn';
+        statusEl.textContent =
+          'Don\'t click it here — drag the "Gmail Top N" button up to your Bookmarks Bar, then click it while Gmail is open.';
+      });
+
+      copyBtn.addEventListener('click', async function () {
+        if (!bookmarkletUrl) return;
+        try {
+          await navigator.clipboard.writeText(bookmarkletUrl);
+          const orig = copyBtn.textContent;
+          copyBtn.textContent = 'Copied!';
+          setTimeout(() => {
+            copyBtn.textContent = orig;
+          }, 2500);
+        } catch (_) {
+          statusEl.className = 'status warn';
+          statusEl.textContent = 'Clipboard copy failed — drag the button to your Bookmarks Bar instead.';
+        }
+      });
+
+      async function init() {
+        try {
+          const res = await fetch('./gmail-topn.js', { cache: 'no-cache' });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const source = await res.text();
+          const url = window.GmailTopNBookmarklet.buildBookmarkletUrl(source);
+
+          // Verify the encoded bookmarklet decodes to syntactically valid JS
+          const decoded = decodeURIComponent(url.slice('javascript:'.length));
+          try {
+            new Function(decoded);
+          } catch (syntaxErr) {
+            if (syntaxErr instanceof SyntaxError) throw syntaxErr;
+          }
+
+          bookmarkletUrl = url;
+          linkEl.setAttribute('href', bookmarkletUrl);
+          linkEl.removeAttribute('aria-disabled');
+          copyBtn.disabled = false;
+
+          const kb = (url.length / 1024).toFixed(1);
+          statusEl.className = 'status ok';
+          statusEl.textContent = `Ready · ${kb} KB bookmarklet built live from gmail-topn.js`;
+        } catch (err) {
+          statusEl.className = 'status warn';
+          if (window.location.protocol === 'file:') {
+            statusEl.textContent =
+              'Opened via file:// — browsers block fetching gmail-topn.js locally. Serve this folder (e.g. `python3 -m http.server`) or deploy to GitHub Pages, or run `node scripts/build-bookmarklet.js | pbcopy`.';
+          } else {
+            statusEl.textContent = 'Failed to build bookmarklet: ' + (err && err.message ? err.message : String(err));
+          }
+        }
+      }
+
+      init();
+    })();
+  </script>
+</body>
+</html>

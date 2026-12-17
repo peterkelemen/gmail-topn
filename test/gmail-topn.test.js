@@ -4,8 +4,10 @@ const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 
 const gts = require('../gmail-topn.js');
+const bookmarklet = require('../bookmarklet.js');
 
 // -----------------------------------------------------------------------------
 // Minimal Mock DOM helper for testing Gmail DOM traversal without external deps
@@ -507,5 +509,47 @@ describe('Security & Trusted Types compliance', () => {
     for (const rx of forbidden) {
       assert.equal(rx.test(codeOnly), false, `Forbidden API matched: ${rx}`);
     }
+  });
+});
+
+describe('Bookmarklet compactor & builder', () => {
+  it('strips comments while preserving URLs, regexes, division, and nested template literals', () => {
+    const sample = [
+      '/* block comment */',
+      'const url = "https://mail.google.com/mail/u/0/#search/a"; // line comment',
+      'const rx = /\\/p\\d+$/i;',
+      'const rxClass = /[a/b]+/g;',
+      'const ratio = (10 / 2) + (20 / 4);',
+      'const nested = `outer ${true ? `inner ${{ k: "v" }.k}` : "no"}`;',
+    ].join('\n');
+
+    const compacted = bookmarklet.compactJs(sample);
+    assert.equal(compacted.includes('block comment'), false);
+    assert.equal(compacted.includes('line comment'), false);
+    assert.ok(compacted.includes('https://mail.google.com/mail/u/0/#search/a'));
+    assert.ok(compacted.includes('/\\/p\\d+$/i'));
+    assert.ok(compacted.includes('/[a/b]+/g'));
+
+    // Execute compacted snippet in an isolated VM context to prove semantic equivalence
+    const ctx = vm.createContext({});
+    vm.runInContext(compacted + '\nthis.res = { url, rx: rx.test("/p4"), ratio, nested };', ctx);
+    assert.equal(ctx.res.url, 'https://mail.google.com/mail/u/0/#search/a');
+    assert.equal(ctx.res.rx, true);
+    assert.equal(ctx.res.ratio, 10);
+    assert.equal(ctx.res.nested, 'outer inner v');
+  });
+
+  it('builds a valid, self-contained bookmarklet URI from gmail-topn.js under 64 KB', () => {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'gmail-topn.js'), 'utf8');
+    const url = bookmarklet.buildBookmarkletUrl(src);
+
+    assert.ok(url.startsWith('javascript:(function()'));
+    assert.equal(url.includes('#'), false, 'raw # must be percent-encoded');
+    assert.equal(url.includes('?'), false, 'raw ? must be percent-encoded');
+    assert.ok(url.length < 64 * 1024, `bookmarklet too large: ${url.length} bytes`);
+
+    const decoded = decodeURIComponent(url.slice('javascript:'.length));
+    // Must parse as valid JavaScript with zero syntax errors
+    assert.doesNotThrow(() => new vm.Script(decoded, { filename: 'gmail-topn.bookmarklet.js' }));
   });
 });
