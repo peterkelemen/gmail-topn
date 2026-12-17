@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const gts = require('../gmail-top-senders.js');
+const gts = require('../gmail-topn.js');
 
 // -----------------------------------------------------------------------------
 // Minimal Mock DOM helper for testing Gmail DOM traversal without external deps
@@ -371,7 +371,7 @@ describe('Aggregation, deduplication & exports', () => {
 
 describe('Security & Trusted Types compliance', () => {
   it('never uses innerHTML, outerHTML, insertAdjacentHTML, eval, or network APIs', () => {
-    const src = fs.readFileSync(path.join(__dirname, '..', 'gmail-top-senders.js'), 'utf8');
+    const src = fs.readFileSync(path.join(__dirname, '..', 'gmail-topn.js'), 'utf8');
     // Strip block comments before checking patterns
     const codeOnly = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
 

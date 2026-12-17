@@ -1251,14 +1251,14 @@
         const s = ensureSummary();
         if (!s) return;
         const stamp = new Date().toISOString().slice(0, 10);
-        triggerDownload(`gmail-top-senders-${stamp}.csv`, formatSendersCsv(s.senders), 'text/csv;charset=utf-8');
+        triggerDownload(`gmail-topn-${stamp}.csv`, formatSendersCsv(s.senders), 'text/csv;charset=utf-8');
         showFeedback('Saved CSV');
       }),
       makeBtn('Domains CSV', { compact: true, title: 'Download Top Domains CSV' }, () => {
         const s = ensureSummary();
         if (!s) return;
         const stamp = new Date().toISOString().slice(0, 10);
-        triggerDownload(`gmail-top-domains-${stamp}.csv`, formatDomainsCsv(s.domains), 'text/csv;charset=utf-8');
+        triggerDownload(`gmail-topn-domains-${stamp}.csv`, formatDomainsCsv(s.domains), 'text/csv;charset=utf-8');
         showFeedback('Saved Domains CSV');
       }),
       makeBtn('HTML Report', { compact: true, title: 'Download offline interactive HTML checklist' }, () => {
@@ -1266,7 +1266,7 @@
         if (!s) return;
         const stamp = new Date().toISOString().slice(0, 10);
         triggerDownload(
-          `gmail-top-senders-report-${stamp}.html`,
+          `gmail-topn-report-${stamp}.html`,
           buildStandaloneHtmlReport(s, state.topN),
           'text/html;charset=utf-8'
         );
@@ -1283,7 +1283,7 @@
         const s = ensureSummary();
         if (!s) return;
         const stamp = new Date().toISOString().slice(0, 10);
-        triggerDownload(`gmail-top-senders-${stamp}.json`, JSON.stringify(s, null, 2), 'application/json');
+        triggerDownload(`gmail-topn-${stamp}.json`, JSON.stringify(s, null, 2), 'application/json');
         showFeedback('Saved JSON');
       }),
       makeBtn('Console Table', { compact: true, title: 'Print Top N table in DevTools Console' }, () => {

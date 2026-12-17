@@ -1,7 +1,6 @@
 .DS_Store
 *.log
 node_modules/
-gmail-top-senders-*.csv
-gmail-top-domains-*.csv
-gmail-top-senders-*.json
-gmail-top-senders-report-*.html
+gmail-topn-*.csv
+gmail-topn-*.json
+gmail-topn-report-*.html

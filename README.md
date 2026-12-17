@@ -22,7 +22,7 @@ In Gmail, open **Settings (gear icon) → See all settings → General → Maxim
 ### 2. Copy the script to your clipboard
 From this directory in Terminal:
 ```bash
-pbcopy < gmail-top-senders.js
+pbcopy < gmail-topn.js
 ```
 
 ### 3. Run in Gmail's DevTools Console
@@ -78,5 +78,5 @@ __gmailTopSenders.show()
 
 Requires Node.js (zero external dependencies):
 ```bash
-node --test test/gmail-top-senders.test.js
+node --test test/gmail-topn.test.js
 ```
