@@ -52,6 +52,7 @@ function makeEl({
       if (s === '[data-hovercard-id*="@"]')
         return Boolean(attrs['data-hovercard-id'] && attrs['data-hovercard-id'].includes('@'));
       if (s === 'span.bog') return el.tagName === 'SPAN' && classes.includes('bog');
+      if (s === 'span.bqe') return el.tagName === 'SPAN' && classes.includes('bqe');
       if (s === '[data-legacy-thread-id]') return Boolean(attrs['data-legacy-thread-id']);
       if (s === '[data-thread-id]') return Boolean(attrs['data-thread-id']);
       if (s === 'td.xW span[title]') return el.tagName === 'SPAN' && Boolean(attrs.title);
@@ -292,7 +293,7 @@ describe('Pagination detection & Closure button dispatch', () => {
 });
 
 describe('Aggregation, deduplication & exports', () => {
-  it('ranks top senders and deduplicates domain count per thread', () => {
+  it('ranks top senders, domains, and normalized subjects with dominant casing', () => {
     const threads = new Map();
     threads.set('t1', {
       threadId: 't1',
@@ -301,7 +302,7 @@ describe('Aggregation, deduplication & exports', () => {
     });
     threads.set('t2', {
       threadId: 't2',
-      subject: 'Order shipped',
+      subject: 'Re: Fwd: Order confirmed',
       senders: [
         { email: 'orders@shop.com', name: 'Shop' },
         { email: 'shipping@shop.com', name: 'Shop Logistics' },
@@ -309,8 +310,18 @@ describe('Aggregation, deduplication & exports', () => {
     });
     threads.set('t3', {
       threadId: 't3',
+      subject: 'ORDER CONFIRMED',
+      senders: [{ email: 'support@shop.com', name: 'Shop Support' }],
+    });
+    threads.set('t4', {
+      threadId: 't4',
       subject: 'Weekly digest',
       senders: [{ email: 'digest@news.io', name: 'News' }],
+    });
+    threads.set('t5', {
+      threadId: 't5',
+      subject: '',
+      senders: [{ email: 'anon@example.com', name: '' }],
     });
 
     const summary = gts.aggregateResults(threads, {
@@ -320,14 +331,65 @@ describe('Aggregation, deduplication & exports', () => {
       generatedAt: '2026-12-17T18:00:00.000Z',
     });
 
-    assert.equal(summary.totalThreads, 3);
+    assert.equal(summary.totalThreads, 5);
     assert.equal(summary.senders[0].email, 'orders@shop.com');
     assert.equal(summary.senders[0].threadCount, 2);
 
-    // shop.com appears in t1 and t2 -> 2 unique threads (NOT 3!), 2 unique sender addresses
+    // shop.com appears in t1, t2, t3 -> 3 unique threads (t2 has 2 shop.com senders, counted once)
     assert.equal(summary.domains[0].domain, 'shop.com');
-    assert.equal(summary.domains[0].threadCount, 2);
-    assert.equal(summary.domains[0].uniqueSenderCount, 2);
+    assert.equal(summary.domains[0].threadCount, 3);
+    assert.equal(summary.domains[0].uniqueSenderCount, 3);
+
+    // Subjects: t1 ("Order confirmed"), t2 ("Re: Fwd: Order confirmed"), t3 ("ORDER CONFIRMED") -> 3 threads
+    assert.equal(summary.subjects.length, 3);
+    assert.equal(summary.subjects[0].subject, 'Order confirmed');
+    assert.equal(summary.subjects[0].threadCount, 3);
+    assert.equal(summary.subjects[0].uniqueSenderCount, 3);
+    assert.equal(summary.subjects[0].query, 'in:inbox is:unread subject:"Order confirmed"');
+    assert.equal(
+      summary.subjects[0].url,
+      'https://mail.google.com/mail/u/0/#search/in%3Ainbox+is%3Aunread+subject%3A%22Order+confirmed%22'
+    );
+
+    const emptySubj = summary.subjects.find((s) => s.isEmpty);
+    assert.ok(emptySubj);
+    assert.equal(emptySubj.subject, '(no subject)');
+    assert.equal(emptySubj.query, 'in:inbox is:unread');
+  });
+
+  it('normalizes subjects and builds safe Gmail subject search queries', () => {
+    assert.deepEqual(gts.normalizeSubject('  Re: FW:   Daily   Alert  '), {
+      key: 'daily alert',
+      display: 'Daily Alert',
+      isEmpty: false,
+    });
+    assert.deepEqual(gts.normalizeSubject('(no subject)'), {
+      key: '(no subject)',
+      display: '(no subject)',
+      isEmpty: true,
+    });
+    assert.equal(
+      gts.buildSubjectQuery('in:inbox is:unread', 'Big "Summer" Sale', false),
+      'in:inbox is:unread subject:"Big Summer Sale"'
+    );
+    assert.equal(
+      gts.buildSubjectQuery('in:inbox is:unread', '(no subject)', true),
+      'in:inbox is:unread'
+    );
+  });
+
+  it('prefers visible span.bog when extracting subject from a row', () => {
+    const row = makeEl({
+      tag: 'tr',
+      classes: ['zA', 'zE'],
+      children: [
+        makeEl({ tag: 'span', attrs: { email: 'alerts@svc.io', name: 'Alerts' } }),
+        makeEl({ tag: 'span', classes: ['bog'], visible: false, text: 'Hidden Duplicate' }),
+        makeEl({ tag: 'span', classes: ['bog'], visible: true, text: 'Visible Subject' }),
+      ],
+    });
+    const parsed = gts.extractThreadFromRow(row, null, {});
+    assert.equal(parsed.subject, 'Visible Subject');
   });
 
   it('escapes CSV cells safely and neutralizes formula injection', () => {
@@ -336,7 +398,7 @@ describe('Aggregation, deduplication & exports', () => {
     assert.equal(gts.escapeCsvCell('+123'), "'+123");
   });
 
-  it('generates valid CSV, TSV, and HTML reports', () => {
+  it('generates valid CSV, TSV, and HTML reports including Top Subjects', () => {
     const threads = new Map([
       [
         't1',
@@ -360,12 +422,22 @@ describe('Aggregation, deduplication & exports', () => {
     const dCsv = gts.formatDomainsCsv(summary.domains);
     assert.ok(dCsv.includes('store.com'));
 
+    const sCsv = gts.formatSubjectsCsv(summary.subjects);
+    assert.ok(sCsv.startsWith('\uFEFFRank,Subject,Unread Threads'));
+    assert.ok(sCsv.includes('Big <Sale> & ""Deals""'));
+
     const tsv = gts.formatTsv(summary.senders, 'senders');
     assert.ok(tsv.includes('\tpromo@store.com\t'));
+
+    const subjTsv = gts.formatTsv(summary.subjects, 'subjects');
+    assert.ok(subjTsv.startsWith('Rank\tSubject\tThreads'));
+    assert.ok(subjTsv.includes('Big <Sale> & "Deals"'));
 
     const html = gts.buildStandaloneHtmlReport(summary, 10);
     assert.ok(html.includes('Big &lt;Sale&gt; &amp; &quot;Deals&quot;'));
     assert.ok(html.includes('Store &amp; Co'));
+    assert.ok(html.includes('<h2>Top 1 Subjects</h2>'));
+    assert.ok(html.includes('Unique subjects: <strong>1</strong>'));
   });
 });
 

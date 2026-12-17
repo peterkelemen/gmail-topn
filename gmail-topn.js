@@ -1,5 +1,5 @@
 /**
- * Gmail Top Senders Analyzer (Browser Console Script)
+ * Gmail Top N Analyzer (Browser Console Script)
  *
  * Works with Google's Advanced Protection Program (APP):
  * - Runs 100% locally inside your already-authenticated Gmail browser tab.
@@ -11,7 +11,7 @@
  *   2. Open DevTools Console (Cmd+Option+J on macOS, Ctrl+Shift+J on Windows/Linux).
  *   3. Paste this entire file and press Enter (in Chrome, type `allow pasting` first if prompted).
  *   4. Use the floating panel to navigate to `in:inbox is:unread`, scan pages, explore top N
- *      senders/domains, click directly into Gmail to bulk-clean, and export CSV/HTML/JSON.
+ *      senders/domains/subjects, click directly into Gmail to bulk-clean, and export CSV/HTML/JSON.
  */
 (function (root) {
   'use strict';
@@ -52,6 +52,23 @@
     const lower = cleaned.toLowerCase();
     if (lower === 'me' || lower === email) return '';
     return cleaned;
+  }
+
+  function normalizeSubject(raw) {
+    const collapsed = typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim() : '';
+    const stripped = collapsed.replace(/^((re|fwd|fw)\s*:\s*)+/i, '').trim();
+    if (!stripped || stripped.toLowerCase() === '(no subject)') {
+      return {
+        key: '(no subject)',
+        display: '(no subject)',
+        isEmpty: true,
+      };
+    }
+    return {
+      key: stripped.toLowerCase(),
+      display: stripped,
+      isEmpty: false,
+    };
   }
 
   function detectOwnEmail(doc) {
@@ -149,6 +166,18 @@
     return cleanBase ? `${cleanBase} ${fromClause}` : fromClause;
   }
 
+  function buildSubjectQuery(baseQuery, subject, isEmpty) {
+    const cleanBase = (baseQuery || DEFAULT_UNREAD_QUERY).trim();
+    if (isEmpty || !subject || subject.toLowerCase() === '(no subject)') {
+      return cleanBase;
+    }
+    // Strip embedded double quotes so Gmail's subject:"..." phrase stays valid
+    const safeSubject = subject.replace(/"+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!safeSubject) return cleanBase;
+    const subjectClause = `subject:"${safeSubject}"`;
+    return cleanBase ? `${cleanBase} ${subjectClause}` : subjectClause;
+  }
+
   function buildGmailSearchHash(query) {
     return '#search/' + encodeURIComponent(query).replace(/%20/g, '+');
   }
@@ -234,11 +263,51 @@
     return '\uFEFF' + lines.join('\r\n');
   }
 
+  function formatSubjectsCsv(subjects) {
+    const headers = [
+      'Rank',
+      'Subject',
+      'Unread Threads',
+      '% of Scanned',
+      'Unique Senders',
+      'Top Sender Addresses',
+      'Gmail Search Query',
+      'Gmail URL',
+    ];
+    const lines = [headers.map(escapeCsvCell).join(',')];
+    for (const s of subjects) {
+      lines.push(
+        [
+          s.rank,
+          s.subject,
+          s.threadCount,
+          s.pct.toFixed(2) + '%',
+          s.uniqueSenderCount,
+          s.topSenders.slice(0, 5).join('; '),
+          s.query,
+          s.url,
+        ]
+          .map(escapeCsvCell)
+          .join(',')
+      );
+    }
+    return '\uFEFF' + lines.join('\r\n');
+  }
+
   function formatTsv(rows, mode) {
     if (mode === 'domains') {
       const header = ['Rank', 'Domain', 'Threads', '%', 'Unique Senders', 'Gmail Query', 'Gmail URL'].join('\t');
       const body = rows.map((d) =>
         [d.rank, d.domain, d.threadCount, d.pct.toFixed(2) + '%', d.uniqueSenderCount, d.query, d.url]
+          .map((v) => String(v ?? '').replace(/[\t\r\n]+/g, ' '))
+          .join('\t')
+      );
+      return [header, ...body].join('\n');
+    }
+    if (mode === 'subjects') {
+      const header = ['Rank', 'Subject', 'Threads', '%', 'Unique Senders', 'Gmail Query', 'Gmail URL'].join('\t');
+      const body = rows.map((s) =>
+        [s.rank, s.subject, s.threadCount, s.pct.toFixed(2) + '%', s.uniqueSenderCount, s.query, s.url]
           .map((v) => String(v ?? '').replace(/[\t\r\n]+/g, ' '))
           .join('\t')
       );
@@ -265,6 +334,7 @@
   function buildStandaloneHtmlReport(summary, topN) {
     const senders = summary.senders.slice(0, topN);
     const domains = summary.domains.slice(0, topN);
+    const subjects = (summary.subjects || []).slice(0, topN);
     const senderRows = senders
       .map(
         (s) => `
@@ -300,11 +370,28 @@
       )
       .join('');
 
+    const subjectRows = subjects
+      .map(
+        (s) => `
+      <tr>
+        <td><input type="checkbox" aria-label="Mark done"></td>
+        <td class="num">${s.rank}</td>
+        <td>
+          <div class="primary">${escapeHtml(s.subject)}</div>
+          <div class="sub">${s.uniqueSenderCount} sender(s): ${escapeHtml(s.topSenders.slice(0, 3).join(', '))}</div>
+        </td>
+        <td class="num"><strong>${s.threadCount}</strong></td>
+        <td class="num">${s.pct.toFixed(1)}%</td>
+        <td><a class="btn" href="${escapeHtml(s.url)}" target="_blank" rel="noopener">Open in Gmail</a></td>
+      </tr>`
+      )
+      .join('');
+
     return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Gmail Top Senders Report (${escapeHtml(summary.baseQuery)})</title>
+<title>Gmail Top N Report (${escapeHtml(summary.baseQuery)})</title>
 <style>
   body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; max-width: 1080px; margin: 28px auto; padding: 0 20px; color: #1f2937; background: #f8fafc; }
   h1 { margin: 0 0 6px; font-size: 24px; }
@@ -324,12 +411,13 @@
 </style>
 </head>
 <body>
-  <h1>Gmail Top Senders Report</h1>
+  <h1>Gmail Top N Report</h1>
   <div class="meta">
     Query: <code>${escapeHtml(summary.baseQuery)}</code> &middot;
     Scanned <strong>${summary.totalThreads}</strong> unique threads across <strong>${summary.pagesScanned}</strong> page(s) &middot;
     Unique senders: <strong>${summary.senders.length}</strong> &middot;
     Unique domains: <strong>${summary.domains.length}</strong> &middot;
+    Unique subjects: <strong>${(summary.subjects || []).length}</strong> &middot;
     Generated: ${escapeHtml(summary.generatedAt)}
   </div>
   <div class="card">
@@ -344,6 +432,13 @@
     <table>
       <thead><tr><th></th><th class="num">#</th><th>Domain</th><th class="num">Threads</th><th class="num">%</th><th>Action</th></tr></thead>
       <tbody>${domainRows}</tbody>
+    </table>
+  </div>
+  <div class="card">
+    <h2>Top ${subjects.length} Subjects</h2>
+    <table>
+      <thead><tr><th></th><th class="num">#</th><th>Subject</th><th class="num">Threads</th><th class="num">%</th><th>Action</th></tr></thead>
+      <tbody>${subjectRows}</tbody>
     </table>
   </div>
 </body>
@@ -362,14 +457,33 @@
 
     const senderStats = new Map();
     const domainStats = new Map();
+    const subjectStats = new Map();
 
     for (const thread of threadsMap.values()) {
       const seenDomainsInThread = new Set();
+      const normSubj = normalizeSubject(thread.subject);
+      let subjRec = subjectStats.get(normSubj.key);
+      if (!subjRec) {
+        subjRec = {
+          key: normSubj.key,
+          isEmpty: normSubj.isEmpty,
+          threadCount: 0,
+          displayCounts: new Map(),
+          senderCounts: new Map(),
+        };
+        subjectStats.set(normSubj.key, subjRec);
+      }
+      subjRec.threadCount += 1;
+      subjRec.displayCounts.set(
+        normSubj.display,
+        (subjRec.displayCounts.get(normSubj.display) || 0) + 1
+      );
 
       for (const sender of thread.senders) {
         const email = sender.email;
         if (!email) continue;
         const domain = extractDomain(email);
+        subjRec.senderCounts.set(email, (subjRec.senderCounts.get(email) || 0) + 1);
 
         let sRec = senderStats.get(email);
         if (!sRec) {
@@ -449,6 +563,39 @@
         };
       });
 
+    const subjects = Array.from(subjectStats.values())
+      .map((s) => {
+        const bestDisplay = Array.from(s.displayCounts.entries()).sort(
+          (a, b) => b[1] - a[1] || a[0].localeCompare(b[0])
+        )[0][0];
+        const sortedSenders = Array.from(s.senderCounts.entries())
+          .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+          .map(([addr]) => addr);
+        return {
+          key: s.key,
+          subject: bestDisplay,
+          isEmpty: s.isEmpty,
+          threadCount: s.threadCount,
+          sortedSenders,
+        };
+      })
+      .sort((a, b) => b.threadCount - a.threadCount || a.key.localeCompare(b.key))
+      .map((s, idx) => {
+        const query = buildSubjectQuery(baseQuery, s.subject, s.isEmpty);
+        return {
+          rank: idx + 1,
+          subject: s.subject,
+          normalizedKey: s.key,
+          isEmpty: s.isEmpty,
+          threadCount: s.threadCount,
+          pct: totalThreads > 0 ? (s.threadCount / totalThreads) * 100 : 0,
+          uniqueSenderCount: s.sortedSenders.length,
+          topSenders: s.sortedSenders,
+          query,
+          url: buildGmailSearchUrl(originAndPath, query),
+        };
+      });
+
     return {
       totalThreads,
       baseQuery,
@@ -457,6 +604,7 @@
       generatedAt: opts.generatedAt || new Date().toISOString(),
       senders,
       domains,
+      subjects,
     };
   }
 
@@ -573,9 +721,13 @@
       }
     }
 
-    // Subject extraction
+    // Subject extraction (prefer visible subject span)
+    const bogEls = Array.from(row.querySelectorAll('span.bog'));
+    const visibleBog = bogEls.find((el) => isElementVisible(el, win));
     const subjectEl =
-      row.querySelector('span.bog') ||
+      visibleBog ||
+      bogEls[0] ||
+      row.querySelector('span.bqe') ||
       row.querySelector('[data-legacy-thread-id]') ||
       row.querySelector('[data-thread-id]');
     const subject = subjectEl ? (subjectEl.textContent || '').replace(/\s+/g, ' ').trim() : '';
@@ -717,14 +869,17 @@
     normalizeEmail,
     extractDomain,
     sanitizeDisplayName,
+    normalizeSubject,
     detectOwnEmail,
     parseQueryFromHash,
     buildSenderQuery,
+    buildSubjectQuery,
     buildGmailSearchHash,
     buildGmailSearchUrl,
     escapeCsvCell,
     formatSendersCsv,
     formatDomainsCsv,
+    formatSubjectsCsv,
     formatTsv,
     escapeHtml,
     buildStandaloneHtmlReport,
@@ -753,15 +908,16 @@
 
   if (!/mail\.google\.com$/i.test(win.location.hostname || '')) {
     console.warn(
-      '[Gmail Top Senders] Please run this script inside an open Gmail tab (https://mail.google.com).'
+      '[Gmail Top N] Please run this script inside an open Gmail tab (https://mail.google.com).'
     );
     return;
   }
 
   // If already loaded, restore panel instead of duplicating
-  if (win.__gmailTopSenders && typeof win.__gmailTopSenders.show === 'function') {
-    win.__gmailTopSenders.show();
-    console.info('[Gmail Top Senders] Restored existing panel.');
+  const existingController = win.__gmailTopN || win.__gmailTopSenders;
+  if (existingController && typeof existingController.show === 'function') {
+    existingController.show();
+    console.info('[Gmail Top N] Restored existing panel.');
     return;
   }
 
@@ -837,7 +993,7 @@
     paused: false,
     stopped: false,
     minimized: false,
-    activeTab: 'senders', // 'senders' | 'domains'
+    activeTab: 'senders', // 'senders' | 'domains' | 'subjects'
     topN: 50,
     maxPages: 0, // 0 = unlimited
     delayMs: 350,
@@ -910,7 +1066,7 @@
       zIndex: '2147483640',
       display: 'none',
     },
-    text: 'Top Senders',
+    text: 'Gmail Top N',
     onClick: () => setMinimized(false),
   });
 
@@ -921,8 +1077,8 @@
     const count = state.threads.size;
     pill.textContent =
       count > 0
-        ? `Top Senders (${count.toLocaleString()} threads)`
-        : 'Gmail Top Senders';
+        ? `Gmail Top N (${count.toLocaleString()} threads)`
+        : 'Gmail Top N';
   }
 
   function makeBtn(label, opts, onClick) {
@@ -951,7 +1107,7 @@
 
   // Header
   const headerTitle = el('div', {
-    text: 'Gmail Top Senders',
+    text: 'Gmail Top N',
     style: { fontWeight: '700', fontSize: '14px', color: '#ffffff' },
   });
   const headerSubtitle = el('div', {
@@ -1169,12 +1325,16 @@
     state.activeTab = 'domains';
     renderResults();
   });
+  const subjectsTabBtn = makeBtn('Top Subjects', { compact: true }, () => {
+    state.activeTab = 'subjects';
+    renderResults();
+  });
   const filterInput = el('input', {
     type: 'search',
-    placeholder: 'Filter senders or domains…',
+    placeholder: 'Filter senders, domains, or subjects…',
     style: {
       flex: '1',
-      minWidth: '140px',
+      minWidth: '120px',
       padding: '4px 8px',
       border: '1px solid #d1d5db',
       borderRadius: '6px',
@@ -1192,13 +1352,14 @@
       style: {
         display: 'flex',
         alignItems: 'center',
+        flexWrap: 'wrap',
         gap: '6px',
         padding: '8px 14px',
         borderBottom: '1px solid #e5e7eb',
         background: '#f9fafb',
       },
     },
-    [sendersTabBtn, domainsTabBtn, filterInput]
+    [sendersTabBtn, domainsTabBtn, subjectsTabBtn, filterInput]
   );
 
   // Results container
@@ -1261,6 +1422,13 @@
         triggerDownload(`gmail-topn-domains-${stamp}.csv`, formatDomainsCsv(s.domains), 'text/csv;charset=utf-8');
         showFeedback('Saved Domains CSV');
       }),
+      makeBtn('Subjects CSV', { compact: true, title: 'Download Top Subjects CSV' }, () => {
+        const s = ensureSummary();
+        if (!s) return;
+        const stamp = new Date().toISOString().slice(0, 10);
+        triggerDownload(`gmail-topn-subjects-${stamp}.csv`, formatSubjectsCsv(s.subjects), 'text/csv;charset=utf-8');
+        showFeedback('Saved Subjects CSV');
+      }),
       makeBtn('HTML Report', { compact: true, title: 'Download offline interactive HTML checklist' }, () => {
         const s = ensureSummary();
         if (!s) return;
@@ -1275,7 +1443,12 @@
       makeBtn('Copy TSV', { compact: true, title: 'Copy current tab as TSV for Google Sheets / Excel' }, async () => {
         const s = ensureSummary();
         if (!s) return;
-        const rows = state.activeTab === 'domains' ? s.domains.slice(0, state.topN) : s.senders.slice(0, state.topN);
+        const rows =
+          state.activeTab === 'domains'
+            ? s.domains.slice(0, state.topN)
+            : state.activeTab === 'subjects'
+              ? s.subjects.slice(0, state.topN)
+              : s.senders.slice(0, state.topN);
         const ok = await copyToClipboard(formatTsv(rows, state.activeTab));
         showFeedback(ok ? 'Copied TSV!' : 'Copy failed');
       }),
@@ -1299,14 +1472,23 @@
                 UniqueSenders: d.uniqueSenderCount,
                 Query: d.query,
               }))
-            : s.senders.slice(0, state.topN).map((x) => ({
-                Rank: x.rank,
-                Email: x.email,
-                Name: x.name,
-                Threads: x.threadCount,
-                Pct: x.pct.toFixed(1) + '%',
-                Query: x.query,
-              }));
+            : state.activeTab === 'subjects'
+              ? s.subjects.slice(0, state.topN).map((subj) => ({
+                  Rank: subj.rank,
+                  Subject: subj.subject,
+                  Threads: subj.threadCount,
+                  Pct: subj.pct.toFixed(1) + '%',
+                  UniqueSenders: subj.uniqueSenderCount,
+                  Query: subj.query,
+                }))
+              : s.senders.slice(0, state.topN).map((x) => ({
+                  Rank: x.rank,
+                  Email: x.email,
+                  Name: x.name,
+                  Threads: x.threadCount,
+                  Pct: x.pct.toFixed(1) + '%',
+                  Query: x.query,
+                }));
         console.table(rows);
         showFeedback('Logged to Console');
       }),
@@ -1357,6 +1539,7 @@
     if (state.summary) {
       parts.push(`Senders: ${state.summary.senders.length.toLocaleString()}`);
       parts.push(`Domains: ${state.summary.domains.length.toLocaleString()}`);
+      parts.push(`Subjects: ${state.summary.subjects.length.toLocaleString()}`);
     }
     if (range && range.text) {
       parts.push(`Gmail view: ${range.text}`);
@@ -1374,7 +1557,7 @@
     if (state.minimized) {
       pill.textContent = state.scanning
         ? `Scanning… (${state.threads.size.toLocaleString()} threads)`
-        : `Top Senders (${state.threads.size.toLocaleString()} threads)`;
+        : `Gmail Top N (${state.threads.size.toLocaleString()} threads)`;
     }
   }
 
@@ -1387,6 +1570,7 @@
   function renderResults() {
     styleTabButton(sendersTabBtn, state.activeTab === 'senders');
     styleTabButton(domainsTabBtn, state.activeTab === 'domains');
+    styleTabButton(subjectsTabBtn, state.activeTab === 'subjects');
 
     clearNode(resultsContainer);
 
@@ -1401,12 +1585,23 @@
     }
 
     const summary = recomputeSummary();
-    const list = state.activeTab === 'domains' ? summary.domains : summary.senders;
+    const list =
+      state.activeTab === 'domains'
+        ? summary.domains
+        : state.activeTab === 'subjects'
+          ? summary.subjects
+          : summary.senders;
     const filtered = state.filterText
       ? list.filter((item) => {
           if (state.activeTab === 'domains') {
             return (
               item.domain.includes(state.filterText) ||
+              item.topSenders.some((s) => s.includes(state.filterText))
+            );
+          }
+          if (state.activeTab === 'subjects') {
+            return (
+              item.subject.toLowerCase().includes(state.filterText) ||
               item.topSenders.some((s) => s.includes(state.filterText))
             );
           }
@@ -1424,7 +1619,7 @@
     if (visibleItems.length === 0) {
       resultsContainer.appendChild(
         el('div', {
-          text: 'No senders match your filter.',
+          text: 'No results match your filter.',
           style: { color: '#6b7280', padding: '18px 4px' },
         })
       );
@@ -1432,13 +1627,19 @@
     }
 
     for (const item of visibleItems) {
-      const key = `${state.activeTab}:${state.activeTab === 'domains' ? item.domain : item.email}`;
+      const itemId =
+        state.activeTab === 'domains'
+          ? item.domain
+          : state.activeTab === 'subjects'
+            ? item.normalizedKey
+            : item.email;
+      const key = `${state.activeTab}:${itemId}`;
       const isDone = state.doneKeys.has(key);
       const barWidth = Math.max(4, Math.round((item.threadCount / maxCount) * 100));
 
       const checkbox = el('input', {
         type: 'checkbox',
-        title: 'Mark sender as reviewed/cleaned in this session',
+        title: 'Mark item as reviewed/cleaned in this session',
         style: { marginTop: '3px', cursor: 'pointer' },
         onChange: (e) => {
           if (e.target.checked) state.doneKeys.add(key);
@@ -1451,16 +1652,20 @@
       const primaryText =
         state.activeTab === 'domains'
           ? item.domain
-          : item.name
-            ? `${item.name}`
-            : item.email;
+          : state.activeTab === 'subjects'
+            ? item.subject
+            : item.name
+              ? `${item.name}`
+              : item.email;
 
       const secondaryText =
         state.activeTab === 'domains'
           ? `${item.uniqueSenderCount} address(es): ${item.topSenders.slice(0, 2).join(', ')}${item.uniqueSenderCount > 2 ? '…' : ''}`
-          : item.name
-            ? item.email
-            : item.domain;
+          : state.activeTab === 'subjects'
+            ? `${item.uniqueSenderCount} sender(s): ${item.topSenders.slice(0, 2).join(', ')}${item.uniqueSenderCount > 2 ? '…' : ''}`
+            : item.name
+              ? item.email
+              : item.domain;
 
       const openBtn = makeBtn(
         'Open',
@@ -1471,7 +1676,13 @@
           } else {
             win.location.hash = buildGmailSearchHash(item.query);
           }
-          showFeedback(`Opened ${state.activeTab === 'domains' ? '@' + item.domain : item.email}`);
+          const openedLabel =
+            state.activeTab === 'domains'
+              ? '@' + item.domain
+              : state.activeTab === 'subjects'
+                ? item.subject.slice(0, 32)
+                : item.email;
+          showFeedback(`Opened ${openedLabel}`);
         }
       );
 
@@ -1749,9 +1960,9 @@
   refreshViewContext();
   renderResults();
 
-  // Expose convenient console handle
-  win.__gmailTopSenders = {
-    version: '1.0.0',
+  // Expose convenient console handle (keep __gmailTopSenders alias for compatibility)
+  const controller = {
+    version: '1.1.0',
     show: () => {
       panel.style.display = 'flex';
       pill.style.display = 'none';
@@ -1765,11 +1976,14 @@
     getSummary: () => recomputeSummary(),
     getTopSenders: (n) => recomputeSummary().senders.slice(0, n || state.topN),
     getTopDomains: (n) => recomputeSummary().domains.slice(0, n || state.topN),
+    getTopSubjects: (n) => recomputeSummary().subjects.slice(0, n || state.topN),
     core: coreApi,
   };
+  win.__gmailTopN = controller;
+  win.__gmailTopSenders = controller;
 
   console.info(
-    '%c[Gmail Top Senders] Loaded!%c Use the floating panel in the bottom-right corner (or window.__gmailTopSenders in Console).',
+    '%c[Gmail Top N] Loaded!%c Use the floating panel in the bottom-right corner (or window.__gmailTopN in Console).',
     'color:#1a73e8;font-weight:bold;',
     'color:inherit;'
   );

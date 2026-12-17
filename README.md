@@ -1,6 +1,6 @@
-# Gmail Top Senders Analyzer (Advanced Protection Compatible)
+# Gmail Top N Analyzer (Advanced Protection Compatible)
 
-A self-contained, zero-dependency browser console script that scans your unread Gmail inbox threads and ranks your **Top N Senders** and **Top N Domains** — with one-click links to open each sender in Gmail and exports to CSV, TSV, HTML, and JSON.
+A self-contained, zero-dependency browser console script that scans your unread Gmail inbox threads and ranks your **Top N Senders**, **Top N Domains**, and **Top N Subjects** — with one-click links to open each item in Gmail and exports to CSV, TSV, HTML, and JSON.
 
 ## Why Not Google Apps Script or Gmail API?
 
@@ -35,7 +35,7 @@ pbcopy < gmail-topn.js
    - *Chrome note:* The first time you paste into DevTools, Chrome may ask you to type `allow pasting` and press `Enter` before pasting.
 
 ### 4. Scan your unread inbox
-A floating **Gmail Top Senders** panel appears in the bottom-right corner:
+A floating **Gmail Top N** panel appears in the bottom-right corner:
 1. Click **Go to Unread Inbox** (navigates to `in:inbox is:unread`), or stay on any custom Gmail search (e.g., `in:inbox is:unread older_than:6m` or `category:promotions is:unread`).
 2. Optionally adjust **Top N** (default `50`), **Max pages** (`0` = scan everything), or **Delay ms** (default `350`).
 3. Click **Start Scan**.
@@ -47,11 +47,11 @@ A floating **Gmail Top Senders** panel appears in the bottom-right corner:
 
 Once the scan finishes (or even while paused):
 
-1. Switch between **Top Senders** (individual email addresses) and **Top Domains** (rolls up e.g. `alerts@`, `orders@`, `noreply@` under `@company.com`).
-2. Click **Open** next to a top sender (or `Cmd + Click` to open in a new tab). Gmail filters directly to `in:inbox is:unread from:<sender>`.
+1. Switch between **Top Senders** (individual email addresses), **Top Domains** (rolls up e.g. `alerts@`, `orders@`, `noreply@` under `@company.com`), and **Top Subjects** (groups recurring subjects case-insensitively after stripping `Re:` / `Fwd:` / `Fw:` prefixes).
+2. Click **Open** next to any top sender, domain, or subject (or `Cmd + Click` to open in a new tab). Gmail filters directly to `in:inbox is:unread from:<sender>`, `from:@<domain>`, or `subject:"<subject>"`.
 3. Click **Minimize** on the panel if you want extra screen space.
 4. In Gmail, click the top-left **Select All** checkbox → click **"Select all conversations that match this search"** → **Archive**, **Delete**, or **More → Filter messages like these**.
-5. Restore the panel from the floating pill, check off the sender's checkbox, and move to the next one.
+5. Restore the panel from the floating pill, check off the item's checkbox, and move to the next one.
 
 ---
 
@@ -60,16 +60,18 @@ Once the scan finishes (or even while paused):
 All exports are generated locally in your browser:
 - **CSV** — All senders with rank, email, display name, domain, unread thread count, `%`, sample subject, Gmail query, and direct multi-account Gmail URL.
 - **Domains CSV** — Domain rollup with unique sender counts and top addresses per domain.
-- **HTML Report** — Downloadable offline checklist with clickable Gmail links and checkboxes you can keep after closing the tab.
+- **Subjects CSV** — Normalized subject rollup with unique sender counts, top addresses per subject, and `subject:"..."` Gmail links.
+- **HTML Report** — Downloadable offline checklist (Senders, Domains, and Subjects) with clickable Gmail links and checkboxes you can keep after closing the tab.
 - **Copy TSV** — Copies the current Top N tab directly to your clipboard for pasting into Google Sheets or Excel.
 - **JSON** — Full scan dataset.
-- **Console Table** — Prints the Top N table directly in DevTools Console.
+- **Console Table** — Prints the current Top N tab directly in DevTools Console.
 
-You can also interact from the DevTools Console via `window.__gmailTopSenders`:
+You can also interact from the DevTools Console via `window.__gmailTopN` (also aliased as `window.__gmailTopSenders`):
 ```js
-__gmailTopSenders.getTopSenders(25)
-__gmailTopSenders.getTopDomains(25)
-__gmailTopSenders.show()
+__gmailTopN.getTopSenders(25)
+__gmailTopN.getTopDomains(25)
+__gmailTopN.getTopSubjects(25)
+__gmailTopN.show()
 ```
 
 ---
