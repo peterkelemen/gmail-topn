@@ -1,6 +1,8 @@
 # Gmail Top N Analyzer (Advanced Protection Compatible)
 
-A self-contained, zero-dependency browser console script that scans your unread Gmail inbox threads and ranks your **Top N Senders**, **Top N Domains**, and **Top N Subjects** — with one-click links to open each item in Gmail and exports to CSV, TSV, HTML, and JSON.
+A self-contained, zero-dependency bookmarklet and browser console script that scans your unread Gmail inbox threads and ranks your **Top N Senders**, **Top N Domains**, and **Top N Subjects** — with one-click links to open each item in Gmail and exports to CSV, TSV, HTML, and JSON.
+
+**One-click Bookmarklet Installer:** https://peterkelemen.github.io/gmail-topn/
 
 ## Why Not Google Apps Script or Gmail API?
 
@@ -17,8 +19,7 @@ This script works cleanly with APP without weakening your security:
 
 ### Option A: One-Click Bookmarklet (Recommended — No Console Needed)
 
-Host this repository via **GitHub Pages** (*Repo Settings → Pages → Source: Deploy from a branch → `main` / `/ (root)`*):
-1. Open the GitHub Pages site (`index.html`), which automatically builds the self-contained bookmarklet live from `gmail-topn.js`.
+1. Open the [Gmail Top N Bookmarklet Installer](https://peterkelemen.github.io/gmail-topn/) (which automatically builds the self-contained bookmarklet live from `gmail-topn.js`).
 2. Show your Bookmarks Bar (`Cmd + Shift + B` on macOS, `Ctrl + Shift + B` on Windows/Linux).
 3. Drag the **Gmail Top N** button onto your Bookmarks Bar (or click **Copy Bookmarklet URL** and add a bookmark manually).
 4. Open [Gmail](https://mail.google.com) and click **Gmail Top N** in your Bookmarks Bar!
