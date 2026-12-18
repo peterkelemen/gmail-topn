@@ -381,6 +381,21 @@
     const originAndPath = opts.originAndPath || 'https://mail.google.com/mail/u/0/';
     const totalThreads = threadsMap.size;
 
+    const getOrCreate = (map, key, factory) => {
+      let rec = map.get(key);
+      if (!rec) {
+        rec = factory();
+        map.set(key, rec);
+      }
+      return rec;
+    };
+    const incCount = (map, key) => map.set(key, (map.get(key) || 0) + 1);
+    const sortedKeysDesc = (map) =>
+      Array.from(map.entries())
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+        .map(([k]) => k);
+    const pctOf = (count) => (totalThreads > 0 ? (count / totalThreads) * 100 : 0);
+
     const senderStats = new Map();
     const domainStats = new Map();
     const subjectStats = new Map();
@@ -388,40 +403,29 @@
     for (const thread of threadsMap.values()) {
       const seenDomainsInThread = new Set();
       const normSubj = normalizeSubject(thread.subject);
-      let subjRec = subjectStats.get(normSubj.key);
-      if (!subjRec) {
-        subjRec = {
-          key: normSubj.key,
-          isEmpty: normSubj.isEmpty,
-          threadCount: 0,
-          displayCounts: new Map(),
-          senderCounts: new Map(),
-        };
-        subjectStats.set(normSubj.key, subjRec);
-      }
+      const subjRec = getOrCreate(subjectStats, normSubj.key, () => ({
+        key: normSubj.key,
+        isEmpty: normSubj.isEmpty,
+        threadCount: 0,
+        displayCounts: new Map(),
+        senderCounts: new Map(),
+      }));
       subjRec.threadCount += 1;
-      subjRec.displayCounts.set(
-        normSubj.display,
-        (subjRec.displayCounts.get(normSubj.display) || 0) + 1
-      );
+      incCount(subjRec.displayCounts, normSubj.display);
 
       for (const sender of thread.senders) {
         const email = sender.email;
         if (!email) continue;
         const domain = extractDomain(email);
-        subjRec.senderCounts.set(email, (subjRec.senderCounts.get(email) || 0) + 1);
+        incCount(subjRec.senderCounts, email);
 
-        let sRec = senderStats.get(email);
-        if (!sRec) {
-          sRec = {
-            email,
-            name: sender.name || '',
-            domain,
-            threadCount: 0,
-            sampleSubjects: [],
-          };
-          senderStats.set(email, sRec);
-        }
+        const sRec = getOrCreate(senderStats, email, () => ({
+          email,
+          name: sender.name || '',
+          domain,
+          threadCount: 0,
+          sampleSubjects: [],
+        }));
         sRec.threadCount += 1;
         if (!sRec.name && sender.name) {
           sRec.name = sender.name;
@@ -435,20 +439,16 @@
         }
 
         if (domain) {
-          let dRec = domainStats.get(domain);
-          if (!dRec) {
-            dRec = {
-              domain,
-              threadCount: 0,
-              senderCounts: new Map(),
-            };
-            domainStats.set(domain, dRec);
-          }
+          const dRec = getOrCreate(domainStats, domain, () => ({
+            domain,
+            threadCount: 0,
+            senderCounts: new Map(),
+          }));
           if (!seenDomainsInThread.has(domain)) {
             dRec.threadCount += 1;
             seenDomainsInThread.add(domain);
           }
-          dRec.senderCounts.set(email, (dRec.senderCounts.get(email) || 0) + 1);
+          incCount(dRec.senderCounts, email);
         }
       }
     }
@@ -463,7 +463,7 @@
           name: s.name,
           domain: s.domain,
           threadCount: s.threadCount,
-          pct: totalThreads > 0 ? (s.threadCount / totalThreads) * 100 : 0,
+          pct: pctOf(s.threadCount),
           sampleSubjects: s.sampleSubjects,
           query,
           url: buildGmailSearchUrl(originAndPath, query),
@@ -473,15 +473,13 @@
     const domains = Array.from(domainStats.values())
       .sort((a, b) => b.threadCount - a.threadCount || a.domain.localeCompare(b.domain))
       .map((d, idx) => {
-        const sortedSenders = Array.from(d.senderCounts.entries())
-          .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-          .map(([addr]) => addr);
+        const sortedSenders = sortedKeysDesc(d.senderCounts);
         const query = buildSenderQuery(baseQuery, d.domain, true);
         return {
           rank: idx + 1,
           domain: d.domain,
           threadCount: d.threadCount,
-          pct: totalThreads > 0 ? (d.threadCount / totalThreads) * 100 : 0,
+          pct: pctOf(d.threadCount),
           uniqueSenderCount: sortedSenders.length,
           topSenders: sortedSenders,
           query,
@@ -490,33 +488,20 @@
       });
 
     const subjects = Array.from(subjectStats.values())
-      .map((s) => {
-        const bestDisplay = Array.from(s.displayCounts.entries()).sort(
-          (a, b) => b[1] - a[1] || a[0].localeCompare(b[0])
-        )[0][0];
-        const sortedSenders = Array.from(s.senderCounts.entries())
-          .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-          .map(([addr]) => addr);
-        return {
-          key: s.key,
-          subject: bestDisplay,
-          isEmpty: s.isEmpty,
-          threadCount: s.threadCount,
-          sortedSenders,
-        };
-      })
       .sort((a, b) => b.threadCount - a.threadCount || a.key.localeCompare(b.key))
       .map((s, idx) => {
-        const query = buildSubjectQuery(baseQuery, s.subject, s.isEmpty);
+        const subject = sortedKeysDesc(s.displayCounts)[0];
+        const sortedSenders = sortedKeysDesc(s.senderCounts);
+        const query = buildSubjectQuery(baseQuery, subject, s.isEmpty);
         return {
           rank: idx + 1,
-          subject: s.subject,
+          subject,
           normalizedKey: s.key,
           isEmpty: s.isEmpty,
           threadCount: s.threadCount,
-          pct: totalThreads > 0 ? (s.threadCount / totalThreads) * 100 : 0,
-          uniqueSenderCount: s.sortedSenders.length,
-          topSenders: s.sortedSenders,
+          pct: pctOf(s.threadCount),
+          uniqueSenderCount: sortedSenders.length,
+          topSenders: sortedSenders,
           query,
           url: buildGmailSearchUrl(originAndPath, query),
         };
