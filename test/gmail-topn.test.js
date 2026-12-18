@@ -832,6 +832,7 @@ describe('Bookmarklet compactor & builder', () => {
     const sample = [
       '(function () {',
       '  const longLocal = 40;',
+      '  const ternaryVal = longLocal ? longLocal : 0;',
       '  const keptShorthand = 2;',
       '  const [firstItem, secondItem] = [10, 20];',
       '  const spreadSource = [firstItem, secondItem];',
@@ -850,12 +851,18 @@ describe('Bookmarklet compactor & builder', () => {
       '  const namedFnExpr = function innerRecursive(countDown) {',
       '    return countDown <= 0 ? 0 : countDown + innerRecursive(countDown - 1);',
       '  };',
+      '  let labelHits = 0;',
+      '  outerLabel: for (let idx = 0; idx < 3; idx++) {',
+      '    labelHits += 1;',
+      '    if (idx === 1) break outerLabel;',
+      '  }',
       '  resultOut.val = {',
-      '    computed: computeHelper(longLocal),',
+      '    computed: computeHelper(ternaryVal),',
       '    spreadSum: spreadCopy[0] + spreadCopy[1],',
       '    outerGlobal: callOuterGlobal(),',
       '    shadowed: shadowOuterGlobal(),',
       '    tri: namedFnExpr(3),',
+      '    labelHits,',
       '  };',
       '})();',
     ].join('\n');
@@ -873,12 +880,13 @@ describe('Bookmarklet compactor & builder', () => {
     assert.ok(mangled.includes('nestedKey'));
     assert.ok(mangled.includes('methodName'));
     assert.ok(mangled.includes('externalGlobal'));
+    assert.ok(mangled.includes('outerLabel'));
 
     const ctx = vm.createContext({ externalGlobal: 7, resultOut: {} });
     vm.runInContext(mangled, ctx);
     assert.deepEqual(
       { ...ctx.resultOut.val },
-      { computed: 47, spreadSum: 30, outerGlobal: 8, shadowed: 99, tri: 6 }
+      { computed: 47, spreadSum: 30, outerGlobal: 8, shadowed: 99, tri: 6, labelHits: 2 }
     );
 
     // Bails out safely when eval or with appears

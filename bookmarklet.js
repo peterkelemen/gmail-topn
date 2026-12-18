@@ -653,9 +653,18 @@
         }
       }
 
-      // Exclude property accesses, keys/labels, shorthand/destructured object props, and methods
+      // Exclude property accesses, object keys/labels (not ternary `cond ? val : alt`), shorthand/destructured props, and methods
       if (prev && prev.type === 'punct' && prev.value === '.') forbidden.add(name);
-      if (next && next.type === 'punct' && next.value === ':') forbidden.add(name);
+      if (
+        next &&
+        next.type === 'punct' &&
+        next.value === ':' &&
+        (!prev ||
+          (prev.type === 'punct' && '{,;}):'.includes(prev.value)) ||
+          (prev.type === 'ident' && prev.value === 'else'))
+      ) {
+        forbidden.add(name);
+      }
       if (inBrace && prev && prev.type === 'punct' && (prev.value === '{' || prev.value === ',')) {
         if (next && next.type === 'punct' && (next.value === ',' || next.value === '}' || next.value === '=')) {
           forbidden.add(name);
