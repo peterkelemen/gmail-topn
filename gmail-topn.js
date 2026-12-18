@@ -563,13 +563,11 @@
   }
 
   function getDirectRowThreadId(row) {
-    const legacyIdEl = row.querySelector('[data-legacy-thread-id]');
-    if (legacyIdEl) {
-      const id = legacyIdEl.getAttribute('data-legacy-thread-id');
-      if (id) return id;
-    }
-    const threadIdEl = row.querySelector('[data-thread-id]');
-    return (threadIdEl && threadIdEl.getAttribute('data-thread-id')) || '';
+    return (
+      row.querySelector('[data-legacy-thread-id]')?.getAttribute('data-legacy-thread-id') ||
+      row.querySelector('[data-thread-id]')?.getAttribute('data-thread-id') ||
+      ''
+    );
   }
 
   function extractThreadFromRow(row, ownEmail, win) {
