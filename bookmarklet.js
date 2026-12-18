@@ -279,14 +279,20 @@
 
   const MAX_BOOKMARKLET_BYTES = 64 * 1024;
 
+  function stripNodeOnlyBlocks(source) {
+    if (typeof source !== 'string') return '';
+    return source.replace(/\/\*\s*@node-only-start\s*\*\/[\s\S]*?\/\*\s*@node-only-end\s*\*\//g, '');
+  }
+
   /**
    * Builds a self-contained `javascript:` bookmarklet URI from JS source.
-   * Wraps in an IIFE returning undefined so the browser never navigates away from Gmail.
-   * Encodes only WHATWG-unsafe/HTML-unsafe characters (`%`, `#`, `?`, `"`, `<`, `>`,
+   * Strips `@node-only-start`/`@node-only-end` blocks (such as Node.js test exports),
+   * wraps in an IIFE returning undefined so the browser never navigates away from Gmail,
+   * and encodes only WHATWG-unsafe/HTML-unsafe characters (`%`, `#`, `?`, `"`, `<`, `>`,
    * whitespace/controls, and non-ASCII) so `{}`/`[]`/`|`/`\` stay 1 byte instead of 3.
    */
   function buildBookmarkletUrl(source) {
-    const compacted = compactJs(source);
+    const compacted = compactJs(stripNodeOnlyBlocks(source));
     const wrapped = `(function(){${compacted}})()`;
     const encoded = wrapped.replace(/[\x00-\x20\x7f"#%?<>]|[^\x00-\x7f]+/g, (m) =>
       encodeURIComponent(m)

@@ -752,6 +752,7 @@
   // Export & Browser UI (100% Trusted-Types safe — zero innerHTML)
   // ---------------------------------------------------------------------------
 
+  /* @node-only-start */
   // Support Node.js test imports without launching browser UI
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
@@ -790,6 +791,7 @@
     };
     return;
   }
+  /* @node-only-end */
 
   // Browser guard
   const win = root;

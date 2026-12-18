@@ -801,6 +801,8 @@ describe('Bookmarklet compactor & builder', () => {
     );
 
     const decoded = bookmarklet.decodeBookmarkletUrl(url);
+    // Node-only module.exports plumbing must be stripped from the browser bookmarklet
+    assert.equal(decoded.includes('module.exports'), false, 'Node-only exports should be stripped');
     // Must parse as valid JavaScript with zero syntax errors
     assert.doesNotThrow(() => new vm.Script(decoded, { filename: 'gmail-topn.bookmarklet.js' }));
     assert.throws(() => bookmarklet.decodeBookmarkletUrl('https://example.com'), /javascript:/);
