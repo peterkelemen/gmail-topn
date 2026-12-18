@@ -48,15 +48,15 @@
     let out = '';
     let pendingSpace = false;
     let pendingNewline = false;
-    let atLineStart = true;
 
-    // 'expr' means a '/' next starts a regex literal; 'value' means '/' is division
+    // 'expr': '/' starts a regex literal; 'value': '/' is division; 'dot': after '.', next ident is a property name
     let prevTokenKind = 'expr';
     const templateBraceDepths = [];
 
     function needsSpaceBetween(lastChar, nextChar) {
       if (!lastChar || !nextChar) return false;
       if (isIdentPart(lastChar) && isIdentPart(nextChar)) return true;
+      if (lastChar >= '0' && lastChar <= '9' && nextChar === '.') return true;
       if (lastChar === '+' && nextChar === '+') return true;
       if (lastChar === '-' && nextChar === '-') return true;
       if (lastChar === '/' && (nextChar === '/' || nextChar === '*')) return true;
@@ -67,14 +67,12 @@
     function flushWhitespace(nextChar) {
       const lastChar = out.length > 0 ? out[out.length - 1] : '';
       if (pendingNewline) {
-        const nextIsDotAfterDigit =
-          nextChar === '.' && lastChar >= '0' && lastChar <= '9';
         const canDropNewline =
           !lastChar ||
           lastChar === '\n' ||
           ';{([,?:=&|'.includes(lastChar) ||
           out.endsWith('=>') ||
-          (!nextIsDotAfterDigit && ')]}.,;:?'.includes(nextChar));
+          ')]}.,;:?'.includes(nextChar);
         if (!canDropNewline) {
           out += '\n';
         } else if (needsSpaceBetween(lastChar, nextChar)) {
@@ -82,9 +80,8 @@
         }
         pendingNewline = false;
         pendingSpace = false;
-        atLineStart = true;
       } else if (pendingSpace) {
-        if (!atLineStart && needsSpaceBetween(lastChar, nextChar)) {
+        if (needsSpaceBetween(lastChar, nextChar)) {
           out += ' ';
         }
         pendingSpace = false;
@@ -103,7 +100,6 @@
           out += '`';
           i += 1;
           prevTokenKind = 'value';
-          atLineStart = false;
           return;
         }
         if (ch === '$' && src[i + 1] === '{') {
@@ -111,7 +107,6 @@
           i += 2;
           templateBraceDepths.push(0);
           prevTokenKind = 'expr';
-          atLineStart = false;
           return;
         }
         out += ch;
@@ -125,7 +120,7 @@
 
       // Horizontal whitespace
       if (ch === ' ' || ch === '\t' || ch === '\f' || ch === '\v') {
-        if (!atLineStart) pendingSpace = true;
+        pendingSpace = true;
         i += 1;
         continue;
       }
@@ -156,7 +151,7 @@
         i += 2; // skip */
         if (hadNewline) {
           pendingNewline = true;
-        } else if (!atLineStart) {
+        } else {
           pendingSpace = true;
         }
         continue;
@@ -180,7 +175,6 @@
           if (c === quote) break;
         }
         prevTokenKind = 'value';
-        atLineStart = false;
         continue;
       }
 
@@ -223,7 +217,6 @@
           i += 1;
         }
         prevTokenKind = 'value';
-        atLineStart = false;
         continue;
       }
 
@@ -235,8 +228,8 @@
         while (i < len && isIdentPart(src[i])) i += 1;
         const word = src.slice(start, i);
         out += word;
-        prevTokenKind = REGEX_PRECEDING_KEYWORDS.has(word) ? 'expr' : 'value';
-        atLineStart = false;
+        prevTokenKind =
+          prevTokenKind !== 'dot' && REGEX_PRECEDING_KEYWORDS.has(word) ? 'expr' : 'value';
         continue;
       }
 
@@ -248,7 +241,6 @@
         while (i < len && /[0-9a-fA-FxX._]/.test(src[i])) i += 1;
         out += src.slice(start, i);
         prevTokenKind = 'value';
-        atLineStart = false;
         continue;
       }
 
@@ -274,14 +266,12 @@
         out += ch + next;
         i += 2;
         prevTokenKind = 'value';
-        atLineStart = false;
         continue;
       }
 
       out += ch;
       i += 1;
-      prevTokenKind = ch === ')' || ch === ']' ? 'value' : 'expr';
-      atLineStart = false;
+      prevTokenKind = ch === '.' ? 'dot' : ch === ')' || ch === ']' ? 'value' : 'expr';
     }
 
     return out.trim();

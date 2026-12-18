@@ -619,6 +619,25 @@ describe('Bookmarklet compactor & builder', () => {
     assert.equal(ctx.res.nested, 'outer inner v');
   });
 
+  it('handles keyword property division and digit-dot spacing safely', () => {
+    const sample = [
+      '  /* leading comment */ const obj = { in: 10, of: 20, return: 8 };',
+      'const div1 = obj.in / 2 + obj.of / 4;',
+      'const div2 = obj?.return / 2 + obj.',
+      'in / 5;',
+      'const s1 = 1 .toString();',
+      'const s2 = 2',
+      '.toString();',
+    ].join('\n');
+
+    const compacted = bookmarklet.compactJs(sample);
+    assert.ok(compacted.startsWith('const obj='));
+
+    const ctx = vm.createContext({});
+    vm.runInContext(compacted + '\nthis.res = { div1, div2, s1, s2 };', ctx);
+    assert.deepEqual({ ...ctx.res }, { div1: 10, div2: 6, s1: '1', s2: '2' });
+  });
+
   it('builds a valid, self-contained bookmarklet URI from gmail-topn.js under 64 KB', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', 'gmail-topn.js'), 'utf8');
     const url = bookmarklet.buildBookmarkletUrl(src);
