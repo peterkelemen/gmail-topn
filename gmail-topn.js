@@ -1541,7 +1541,6 @@
           fontWeight: '600',
           fontSize: '12.5px',
           color: COLORS.textStrong,
-          textDecoration: isDone ? 'line-through' : 'none',
         },
       });
 
@@ -1554,7 +1553,6 @@
             gap: '8px',
             padding: '7px 4px',
             borderBottom: `1px solid ${COLORS.subtleBg}`,
-            opacity: isDone ? '0.45' : '1',
           },
         },
         [
@@ -1611,12 +1609,17 @@
         ]
       );
 
+      const applyDoneStyle = (done) => {
+        rowEl.style.opacity = done ? '0.45' : '1';
+        primaryEl.style.textDecoration = done ? 'line-through' : 'none';
+      };
+      applyDoneStyle(isDone);
+
       checkbox.addEventListener('change', (e) => {
         const checked = e.target.checked;
         if (checked) state.doneKeys.add(key);
         else state.doneKeys.delete(key);
-        rowEl.style.opacity = checked ? '0.45' : '1';
-        primaryEl.style.textDecoration = checked ? 'line-through' : 'none';
+        applyDoneStyle(checked);
       });
 
       resultsContainer.appendChild(rowEl);
