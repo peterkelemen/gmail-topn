@@ -1226,9 +1226,9 @@
     },
   });
 
-  const startBtn = makeBtn('Start Scan', { primary: true }, () => startScan());
-  const pauseBtn = makeBtn('Pause', { subtle: true }, () => togglePause());
-  const stopBtn = makeBtn('Stop', { danger: true }, () => stopScan());
+  const startBtn = makeBtn('Start Scan', { primary: true }, startScan);
+  const pauseBtn = makeBtn('Pause', { subtle: true }, togglePause);
+  const stopBtn = makeBtn('Stop', { danger: true }, stopScan);
   pauseBtn.style.display = 'none';
   stopBtn.style.display = 'none';
 
@@ -1823,9 +1823,7 @@
     }
   }
 
-  win.addEventListener('hashchange', () => {
-    refreshViewContext();
-  });
+  win.addEventListener('hashchange', refreshViewContext);
 
   refreshViewContext();
   renderResults();
@@ -1838,10 +1836,10 @@
       refreshViewContext();
     },
     minimize: () => setMinimized(true),
-    setSize: (w, h) => applyPanelSize(w, h),
-    start: () => startScan(),
-    pause: () => togglePause(),
-    stop: () => stopScan(),
+    setSize: applyPanelSize,
+    start: startScan,
+    pause: togglePause,
+    stop: stopScan,
     getSummary,
     getTopSenders: (n) => getSummary().senders.slice(0, n || state.topN),
     getTopDomains: (n) => getSummary().domains.slice(0, n || state.topN),
