@@ -67,9 +67,14 @@ function makeEl({
     tagName: tag.toUpperCase(),
     nodeType: 1,
     textContent: text,
-    hidden: false,
     disabled: false,
-    style: { display: visible ? '' : 'none', visibility: visible ? '' : 'hidden' },
+    // Read by mockWin.getComputedStyle
+    computedStyle: {
+      display: visible ? 'block' : 'none',
+      visibility: visible ? 'visible' : 'hidden',
+      position: 'static',
+      direction: 'ltr',
+    },
     offsetParent: visible ? {} : null,
     parentElement: null,
     children: [],
@@ -113,6 +118,25 @@ function makeEl({
   return el;
 }
 
+// A document is an element tree plus the document-only properties the helpers read
+function makeDoc({ title = 'Gmail', children = [] } = {}) {
+  const doc = makeEl({ children });
+  doc.title = title;
+  doc.documentElement = makeEl({ tag: 'html' });
+  return doc;
+}
+
+class FakeMouseEvent {
+  constructor(type) {
+    this.type = type;
+  }
+}
+
+const mockWin = {
+  getComputedStyle: (node) => node.computedStyle,
+  MouseEvent: FakeMouseEvent,
+};
+
 describe('Email normalization & own-email detection', () => {
   it('normalizes valid emails and rejects invalid strings', () => {
     assert.equal(gts.normalizeEmail('  Alice@Example.COM  '), 'alice@example.com');
@@ -135,7 +159,7 @@ describe('Email normalization & own-email detection', () => {
     };
     assert.equal(gts.detectOwnEmail(docFromTitle), 'alex.smith@gmail.com');
 
-    const docFromAvatar = makeEl({
+    const docFromAvatar = makeDoc({
       children: [
         makeEl({
           tag: 'a',
@@ -143,7 +167,6 @@ describe('Email normalization & own-email detection', () => {
         }),
       ],
     });
-    docFromAvatar.title = 'Gmail';
     assert.equal(gts.detectOwnEmail(docFromAvatar), 'alex.avatar@gmail.com');
   });
 });
@@ -235,9 +258,9 @@ describe('Gmail DOM extraction & resilience', () => {
       visible: true,
       children: [activeRow],
     });
-    const doc = makeEl({ children: [hiddenMain, activeMain] });
+    const doc = makeDoc({ children: [hiddenMain, activeMain] });
 
-    const rows = gts.getVisibleThreadRows(doc, {});
+    const rows = gts.getVisibleThreadRows(doc, mockWin);
     assert.equal(rows.length, 1);
     assert.equal(rows[0], activeRow);
   });
@@ -256,7 +279,7 @@ describe('Gmail DOM extraction & resilience', () => {
       ],
     });
 
-    const parsed = gts.extractThreadFromRow(row, 'me@gmail.com', {});
+    const parsed = gts.extractThreadFromRow(row, 'me@gmail.com', mockWin);
     assert.equal(parsed.threadId, '18f0abc123');
     assert.equal(parsed.subject, 'Invoice #42');
     assert.deepEqual(parsed.senders, [{ email: 'billing@cloud.com', name: 'Cloud Billing' }]);
@@ -271,7 +294,7 @@ describe('Gmail DOM extraction & resilience', () => {
         makeEl({ tag: 'span', classes: ['bog'], text: 'Note to self' }),
       ],
     });
-    const parsed = gts.extractThreadFromRow(row, 'me@gmail.com', {});
+    const parsed = gts.extractThreadFromRow(row, 'me@gmail.com', mockWin);
     assert.equal(parsed.senders.length, 1);
     assert.equal(parsed.senders[0].email, 'me@gmail.com');
     assert.ok(parsed.threadId.startsWith('fp:'));
@@ -280,20 +303,20 @@ describe('Gmail DOM extraction & resilience', () => {
 
 describe('Pagination detection & Closure button dispatch', () => {
   it('parses Gmail range counter with exact total and with "many"', () => {
-    const doc1 = makeEl({
+    const doc1 = makeDoc({
       children: [makeEl({ classes: ['Dj'], text: '1–100 of 4,321' })],
     });
-    assert.deepEqual(gts.extractPageRangeInfo(doc1, {}), {
+    assert.deepEqual(gts.extractPageRangeInfo(doc1, mockWin), {
       text: '1–100 of 4,321',
       start: 1,
       end: 100,
       total: 4321,
     });
 
-    const doc2 = makeEl({
+    const doc2 = makeDoc({
       children: [makeEl({ classes: ['Dj'], text: '101–200 of many' })],
     });
-    assert.deepEqual(gts.extractPageRangeInfo(doc2, {}), {
+    assert.deepEqual(gts.extractPageRangeInfo(doc2, mockWin), {
       text: '101–200 of many',
       start: 101,
       end: 200,
@@ -310,9 +333,9 @@ describe('Pagination detection & Closure button dispatch', () => {
       attrs: { role: 'button', 'aria-label': 'Older', 'aria-disabled': 'true' },
       visible: true,
     });
-    const doc = makeEl({ children: [hiddenOlder, visibleDisabledOlder] });
+    const doc = makeDoc({ children: [hiddenOlder, visibleDisabledOlder] });
 
-    const found = gts.findOlderButton(doc, {});
+    const found = gts.findOlderButton(doc, mockWin);
     assert.equal(found.button, visibleDisabledOlder);
     assert.equal(found.disabled, true);
   });
@@ -322,11 +345,15 @@ describe('Pagination detection & Closure button dispatch', () => {
     const newerBtn = makeEl({ attrs: { role: 'button', 'aria-label': 'Neuere' } });
     const olderBtn = makeEl({ attrs: { role: 'button', 'aria-label': 'Ältere' } });
     const toolbar = makeEl({ children: [counter, newerBtn, olderBtn] });
-    const doc = makeEl({ children: [toolbar] });
+    const doc = makeDoc({ children: [toolbar] });
 
-    const found = gts.findOlderButton(doc, {});
+    const found = gts.findOlderButton(doc, mockWin);
     assert.equal(found.button, olderBtn);
     assert.equal(found.disabled, false);
+
+    // RTL layouts mirror the pagination arrows: Older comes first
+    doc.documentElement.computedStyle.direction = 'rtl';
+    assert.equal(gts.findOlderButton(doc, mockWin).button, newerBtn);
   });
 
   it('dispatches mousedown, mouseup, and click for Closure buttons', () => {
@@ -334,12 +361,7 @@ describe('Pagination detection & Closure button dispatch', () => {
     const btn = {
       dispatchEvent: (ev) => fired.push(ev.type),
     };
-    class FakeMouseEvent {
-      constructor(type) {
-        this.type = type;
-      }
-    }
-    gts.clickClosureButton(btn, { MouseEvent: FakeMouseEvent });
+    gts.clickClosureButton(btn, mockWin);
     assert.deepEqual(fired, ['mousedown', 'mouseup', 'click']);
   });
 });
@@ -440,7 +462,7 @@ describe('Aggregation, deduplication & exports', () => {
         makeEl({ tag: 'span', classes: ['bog'], visible: true, text: 'Visible Subject' }),
       ],
     });
-    const parsed = gts.extractThreadFromRow(row, null, {});
+    const parsed = gts.extractThreadFromRow(row, null, mockWin);
     assert.equal(parsed.subject, 'Visible Subject');
   });
 

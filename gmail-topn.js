@@ -93,27 +93,21 @@
   }
 
   function detectOwnEmail(doc) {
-    if (!doc) return null;
-
     // 1. Gmail page title format: "Search results - user@gmail.com - Gmail"
-    if (typeof doc.title === 'string') {
-      const titleMatches = doc.title.match(/[^\s@<>"'()]+@[^\s@<>"'()]+\.[^\s@<>"'()]+/g);
-      if (titleMatches && titleMatches.length > 0) {
-        const candidate = normalizeEmail(titleMatches[titleMatches.length - 1]);
-        if (candidate) return candidate;
-      }
+    const titleMatches = doc.title.match(/[^\s@<>"'()]+@[^\s@<>"'()]+\.[^\s@<>"'()]+/g);
+    if (titleMatches) {
+      const candidate = normalizeEmail(titleMatches[titleMatches.length - 1]);
+      if (candidate) return candidate;
     }
 
     // 2. Google Account avatar button aria-label: "Google Account: Name (user@gmail.com)"
-    if (typeof doc.querySelectorAll === 'function') {
-      const accountLinks = doc.querySelectorAll('a[aria-label*="@"], button[aria-label*="@"]');
-      for (const el of accountLinks) {
-        const label = el.getAttribute('aria-label') || '';
-        const match = label.match(/\(([^()\s]+@[^()\s]+)\)/) || label.match(/[^\s@()]+@[^\s@()]+\.[^\s@()]+/);
-        if (match) {
-          const candidate = normalizeEmail(match[1] || match[0]);
-          if (candidate) return candidate;
-        }
+    const accountLinks = doc.querySelectorAll('a[aria-label*="@"], button[aria-label*="@"]');
+    for (const el of accountLinks) {
+      const label = el.getAttribute('aria-label') || '';
+      const match = label.match(/\(([^()\s]+@[^()\s]+)\)/) || label.match(/[^\s@()]+@[^\s@()]+\.[^\s@()]+/);
+      if (match) {
+        const candidate = normalizeEmail(match[1] || match[0]);
+        if (candidate) return candidate;
       }
     }
 
@@ -531,33 +525,16 @@
   // ---------------------------------------------------------------------------
 
   function isElementVisible(el, win) {
-    if (!el) return false;
-    if (typeof el.hidden === 'boolean' && el.hidden) return false;
-    if (el.style && (el.style.display === 'none' || el.style.visibility === 'hidden')) {
-      return false;
-    }
-    let cs = null;
-    if (win && typeof win.getComputedStyle === 'function') {
-      try {
-        cs = win.getComputedStyle(el);
-        if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false;
-      } catch (_) {
-        // Ignore mock elements
-      }
-    }
-    if (typeof el.getBoundingClientRect === 'function') {
-      const rect = el.getBoundingClientRect();
-      if (rect && rect.width === 0 && rect.height === 0) return false;
-    }
-    if ('offsetParent' in el && el.offsetParent === null) {
-      // Allow fixed elements (their offsetParent is null even when visible)
-      if (!cs || cs.position !== 'fixed') return false;
-    }
-    return true;
+    // Computed style also covers the `hidden` attribute and inline display/visibility
+    const cs = win.getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+    const rect = el.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) return false;
+    // offsetParent is null inside a display:none ancestor, but also for fixed elements
+    return el.offsetParent !== null || cs.position === 'fixed';
   }
 
   function findActiveMainContainer(doc, win) {
-    if (!doc || typeof doc.querySelectorAll !== 'function') return null;
     const mains = Array.from(doc.querySelectorAll('[role="main"]'));
     const visibleMains = mains.filter((m) => isElementVisible(m, win));
     if (visibleMains.length === 1) return visibleMains[0];
@@ -572,7 +549,7 @@
 
   function getVisibleThreadRows(doc, win) {
     const container = findActiveMainContainer(doc, win);
-    if (!container || typeof container.querySelectorAll !== 'function') return [];
+    if (!container) return [];
 
     // Primary: classic Gmail thread row class `tr.zA`
     let rows = Array.from(container.querySelectorAll('tr.zA')).filter((r) =>
@@ -603,8 +580,6 @@
   }
 
   function extractThreadFromRow(row, ownEmail, win) {
-    if (!row || typeof row.querySelectorAll !== 'function') return null;
-
     // Gather sender elements (Gmail often renders a duplicate responsive cell per row)
     const allSenderEls = Array.from(
       row.querySelectorAll('span[email], [data-hovercard-id*="@"]')
@@ -672,7 +647,6 @@
   }
 
   function extractPageRangeInfo(doc, win) {
-    if (!doc || typeof doc.querySelectorAll !== 'function') return null;
     const counters = Array.from(doc.querySelectorAll('.Dj')).filter((el) =>
       isElementVisible(el, win)
     );
@@ -693,18 +667,14 @@
   }
 
   function isButtonDisabled(btn) {
-    if (!btn) return true;
-    if (btn.disabled === true) return true;
-    if (btn.getAttribute('aria-disabled') === 'true') return true;
-    if (btn.classList && typeof btn.classList.contains === 'function' && btn.classList.contains('T-I-JE')) {
-      return true;
-    }
-    return false;
+    return (
+      btn.disabled === true ||
+      btn.getAttribute('aria-disabled') === 'true' ||
+      btn.classList.contains('T-I-JE')
+    );
   }
 
   function findOlderButton(doc, win) {
-    if (!doc || typeof doc.querySelectorAll !== 'function') return null;
-
     // Strategy 1: English / localized ARIA or tooltip selectors on visible toolbar buttons
     const directCandidates = Array.from(
       doc.querySelectorAll(
@@ -733,11 +703,9 @@
             !counter.contains(b)
         );
         if (navBtns.length >= 2) {
-          // Gmail orders pagination arrows as [Newer, Older] (or reversed in RTL)
-          const isRtl =
-            doc.documentElement &&
-            (doc.documentElement.getAttribute('dir') === 'rtl' ||
-              (win && win.getComputedStyle && win.getComputedStyle(doc.documentElement).direction === 'rtl'));
+          // Gmail orders pagination arrows as [Newer, Older] (or reversed in RTL);
+          // computed direction also reflects a dir="rtl" attribute
+          const isRtl = win.getComputedStyle(doc.documentElement).direction === 'rtl';
           const olderBtn = isRtl ? navBtns[0] : navBtns[1];
           return { button: olderBtn, disabled: isButtonDisabled(olderBtn) };
         }
@@ -749,7 +717,6 @@
   }
 
   function isGmailLoading(doc, win) {
-    if (!doc || typeof doc.querySelectorAll !== 'function') return false;
     const indicators = Array.from(doc.querySelectorAll('.v1, [role="alert"]'));
     for (const el of indicators) {
       if (!isElementVisible(el, win)) continue;
@@ -759,16 +726,11 @@
     return false;
   }
 
+  // Gmail's Closure-library buttons react to the full mousedown/mouseup/click sequence
   function clickClosureButton(btn, win) {
-    if (!btn) return;
-    const EventCtor = (win && win.MouseEvent) || (typeof MouseEvent !== 'undefined' ? MouseEvent : null);
-    if (EventCtor && typeof btn.dispatchEvent === 'function') {
-      const evtOpts = { bubbles: true, cancelable: true, view: win || undefined };
-      btn.dispatchEvent(new EventCtor('mousedown', evtOpts));
-      btn.dispatchEvent(new EventCtor('mouseup', evtOpts));
-      btn.dispatchEvent(new EventCtor('click', evtOpts));
-    } else if (typeof btn.click === 'function') {
-      btn.click();
+    const evtOpts = { bubbles: true, cancelable: true, view: win };
+    for (const type of ['mousedown', 'mouseup', 'click']) {
+      btn.dispatchEvent(new win.MouseEvent(type, evtOpts));
     }
   }
 
