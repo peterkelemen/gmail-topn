@@ -279,7 +279,7 @@
   }
 
   function formatCsv(rows, view) {
-    return '﻿' + formatDelimited(rows, view, ',', escapeCsvCell).join('\r\n');
+    return '\uFEFF' + formatDelimited(rows, view, ',', escapeCsvCell).join('\r\n');
   }
 
   function formatTsv(rows, view) {
