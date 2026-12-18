@@ -1421,21 +1421,21 @@
     }, 3000);
   }
 
-  function ensureSummary() {
-    if (state.threads.size === 0) {
-      showFeedback('Scan first');
-      return null;
-    }
-    return getSummary();
+  function downloadDated(prefix, ext, content, mime) {
+    const stamp = new Date().toISOString().slice(0, 10);
+    triggerDownload(`${prefix}-${stamp}.${ext}`, content, mime);
   }
 
-  function makeExportBtn(label, title, prefix, ext, mime, toContent, feedback) {
-    return makeBtn(label, { compact: true, title }, () => {
-      const s = ensureSummary();
-      if (!s) return;
-      const stamp = new Date().toISOString().slice(0, 10);
-      triggerDownload(`${prefix}-${stamp}.${ext}`, toContent(s), mime);
-      showFeedback(feedback);
+  // Footer button: runs `action(summary, tab, view)` once a scan has results and
+  // shows the feedback message the action returns.
+  function makeFooterBtn(label, title, action) {
+    return makeBtn(label, { compact: true, title }, async () => {
+      if (state.threads.size === 0) {
+        showFeedback('Scan first');
+        return;
+      }
+      const view = state.activeTab;
+      showFeedback(await action(getSummary(), TAB_CONFIG[view], view));
     });
   }
 
@@ -1443,30 +1443,25 @@
     'div',
     { style: { ...BAR_BASE_STYLE, padding: '9px 14px', borderTop: '1px solid #e5e7eb' } },
     [
-      makeBtn('CSV', { compact: true, title: 'Download current tab as CSV' }, () => {
-        const s = ensureSummary();
-        if (!s) return;
-        const tab = TAB_CONFIG[state.activeTab] || TAB_CONFIG.senders;
-        const stamp = new Date().toISOString().slice(0, 10);
-        const csv = formatCsv(tab.getList(s), state.activeTab);
-        triggerDownload(`${tab.csvPrefix}-${stamp}.csv`, csv, 'text/csv;charset=utf-8');
-        showFeedback(`Saved ${tab.label} CSV`);
+      makeFooterBtn('CSV', 'Download current tab as CSV', (s, tab, view) => {
+        downloadDated(tab.csvPrefix, 'csv', formatCsv(tab.getList(s), view), 'text/csv;charset=utf-8');
+        return `Saved ${tab.label} CSV`;
       }),
-      makeExportBtn('HTML Report', 'Download offline interactive HTML checklist', 'gmail-topn-report', 'html', 'text/html;charset=utf-8', (s) => buildStandaloneHtmlReport(s, state.topN), 'Saved HTML'),
-      makeBtn('Copy TSV', { compact: true, title: 'Copy current tab as TSV for Google Sheets / Excel' }, async () => {
-        const s = ensureSummary();
-        if (!s) return;
-        const tab = TAB_CONFIG[state.activeTab] || TAB_CONFIG.senders;
-        const ok = await copyToClipboard(formatTsv(tab.getList(s).slice(0, state.topN), state.activeTab));
-        showFeedback(ok ? 'Copied TSV!' : 'Copy failed');
+      makeFooterBtn('HTML Report', 'Download offline interactive HTML checklist', (s) => {
+        downloadDated('gmail-topn-report', 'html', buildStandaloneHtmlReport(s, state.topN), 'text/html;charset=utf-8');
+        return 'Saved HTML';
       }),
-      makeExportBtn('JSON', 'Download complete JSON data', 'gmail-topn', 'json', 'application/json', (s) => JSON.stringify(s, null, 2), 'Saved JSON'),
-      makeBtn('Console Table', { compact: true, title: 'Print Top N table in DevTools Console' }, () => {
-        const s = ensureSummary();
-        if (!s) return;
-        const tab = TAB_CONFIG[state.activeTab] || TAB_CONFIG.senders;
-        console.table(toConsoleRows(tab.getList(s).slice(0, state.topN), state.activeTab));
-        showFeedback('Logged to Console');
+      makeFooterBtn('Copy TSV', 'Copy current tab as TSV for Google Sheets / Excel', async (s, tab, view) => {
+        const ok = await copyToClipboard(formatTsv(tab.getList(s).slice(0, state.topN), view));
+        return ok ? 'Copied TSV!' : 'Copy failed';
+      }),
+      makeFooterBtn('JSON', 'Download complete JSON data', (s) => {
+        downloadDated('gmail-topn', 'json', JSON.stringify(s, null, 2), 'application/json');
+        return 'Saved JSON';
+      }),
+      makeFooterBtn('Console Table', 'Print Top N table in DevTools Console', (s, tab, view) => {
+        console.table(toConsoleRows(tab.getList(s).slice(0, state.topN), view));
+        return 'Logged to Console';
       }),
       exportFeedback,
     ]
@@ -1575,7 +1570,7 @@
       return;
     }
 
-    const tab = TAB_CONFIG[state.activeTab] || TAB_CONFIG.senders;
+    const tab = TAB_CONFIG[state.activeTab];
     const list = tab.getList(getSummary());
     const filtered = state.filterText
       ? list.filter((item) => tab.matches(item, state.filterText))
