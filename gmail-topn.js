@@ -304,7 +304,7 @@
   function buildStandaloneHtmlReport(summary, topN) {
     const senders = summary.senders.slice(0, topN);
     const domains = summary.domains.slice(0, topN);
-    const subjects = (summary.subjects || []).slice(0, topN);
+    const subjects = summary.subjects.slice(0, topN);
 
     const renderCard = (plural, colName, items, renderDetail) => {
       const rows = items
@@ -365,7 +365,7 @@
       `Scanned <strong>${summary.totalThreads}</strong> unique threads across <strong>${summary.pagesScanned}</strong> page(s) &middot; ` +
       `Unique senders: <strong>${summary.senders.length}</strong> &middot; ` +
       `Unique domains: <strong>${summary.domains.length}</strong> &middot; ` +
-      `Unique subjects: <strong>${(summary.subjects || []).length}</strong> &middot; ` +
+      `Unique subjects: <strong>${summary.subjects.length}</strong> &middot; ` +
       `Generated: ${escapeHtml(summary.generatedAt)}</div>` +
       `${sendersCard}${domainsCard}${subjectsCard}</body></html>`
     );
