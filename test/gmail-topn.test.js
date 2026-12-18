@@ -65,7 +65,6 @@ function makeEl({
 } = {}) {
   const el = {
     tagName: tag.toUpperCase(),
-    nodeType: 1,
     textContent: text,
     disabled: false,
     // Read by mockWin.getComputedStyle
