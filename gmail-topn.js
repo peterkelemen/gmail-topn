@@ -1213,18 +1213,24 @@
       minWidth: '0',
     },
   });
+  const NAV_UNREAD_MSG = 'Navigating to in:inbox is:unread…';
+  let onDefaultView = false;
   const goUnreadBtn = makeBtn(
     'Go to Unread Inbox',
     { primary: true, compact: true },
     async () => {
+      if (isScanning()) return;
       win.location.hash = buildGmailSearchHash(DEFAULT_UNREAD_QUERY);
       if (state.threads.size === 0) {
-        state.statusMessage = 'Navigating to in:inbox is:unread…';
+        state.statusMessage = NAV_UNREAD_MSG;
       } else {
         showFeedback('Opened in:inbox is:unread');
       }
       renderStatus();
       await sleep(1200);
+      if (!isScanning() && state.statusMessage === NAV_UNREAD_MSG) {
+        state.statusMessage = 'Ready. Click Start Scan to analyze this view.';
+      }
       refreshViewContext();
     }
   );
@@ -1489,7 +1495,7 @@
     const bannerText = `${info.isDefaultView ? 'Active' : 'Current'} view: ${info.baseQuery}`;
     viewBannerText.textContent = bannerText;
     viewBannerText.title = bannerText;
-    goUnreadBtn.style.display = info.isDefaultView ? 'none' : 'inline-block';
+    onDefaultView = info.isDefaultView;
     renderStatus();
   }
 
@@ -1525,6 +1531,7 @@
     }
     metricsLine.textContent = parts.join('  ·  ');
 
+    goUnreadBtn.style.display = onDefaultView || scanning ? 'none' : 'inline-block';
     startBtn.style.display = scanning ? 'none' : 'inline-block';
     pauseBtn.style.display = scanning ? 'inline-block' : 'none';
     stopBtn.style.display = scanning ? 'inline-block' : 'none';
@@ -1558,9 +1565,12 @@
 
     const openBtn = makeBtn(
       'Open',
-      { compact: true, title: `Open Gmail search: ${item.query} (Cmd/Ctrl+click for new tab)` },
+      {
+        compact: true,
+        title: `Open Gmail search: ${item.query} (Cmd/Ctrl+click for new tab; always new tab while scanning)`,
+      },
       (e) => {
-        if (e.metaKey || e.ctrlKey) {
+        if (e.metaKey || e.ctrlKey || isScanning()) {
           win.open(item.url, '_blank', 'noopener');
         } else {
           win.location.hash = buildGmailSearchHash(item.query);
