@@ -58,9 +58,7 @@
 
   function extractDomain(email) {
     const normalized = normalizeEmail(email);
-    if (!normalized) return '';
-    const atIndex = normalized.lastIndexOf('@');
-    return atIndex >= 0 ? normalized.slice(atIndex + 1) : '';
+    return normalized ? normalized.slice(normalized.lastIndexOf('@') + 1) : '';
   }
 
   function collapseWhitespace(str) {
