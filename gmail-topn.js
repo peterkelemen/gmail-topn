@@ -125,84 +125,54 @@
     }
   }
 
+  const VIEW_QUERIES = {
+    inbox: 'in:inbox',
+    starred: 'is:starred',
+    snoozed: 'is:snoozed',
+    imp: 'is:important',
+    sent: 'in:sent',
+    all: 'in:anywhere',
+  };
+
   function parseQueryFromHash(hash) {
-    if (typeof hash !== 'string' || !hash.trim()) {
-      return {
-        baseQuery: DEFAULT_UNREAD_QUERY,
-        isUnreadInbox: false,
-        isDefaultView: false,
-        rawHash: hash || '',
-      };
+    const rawHash = typeof hash === 'string' ? hash : '';
+    const makeResult = (baseQuery, isUnreadInbox = false, isDefaultView = false) => ({
+      baseQuery,
+      isUnreadInbox,
+      isDefaultView,
+      rawHash,
+    });
+
+    if (!rawHash.trim()) {
+      return makeResult(DEFAULT_UNREAD_QUERY);
     }
 
-    const pageMatch = hash.match(/\/p(\d+)$/i);
+    const pageMatch = rawHash.match(/\/p(\d+)$/i);
     const pageNum = pageMatch ? parseInt(pageMatch[1], 10) : 1;
-    const stripped = hash.replace(/^#/, '').replace(/\/p\d+$/i, '');
+    const stripped = rawHash.replace(/^#/, '').replace(/\/p\d+$/i, '');
     const lower = stripped.toLowerCase();
 
     if (lower.startsWith('search/')) {
-      const rawQuery = stripped.slice('search/'.length);
-      const decoded = safeDecodeGmailPart(rawQuery).trim();
-      const tokens = decoded
-        .toLowerCase()
-        .split(/\s+/)
-        .filter(Boolean);
+      const decoded = safeDecodeGmailPart(stripped.slice('search/'.length)).trim();
+      const tokens = decoded.toLowerCase().split(/\s+/).filter(Boolean);
       const hasInboxToken = tokens.some((t) => t === 'in:inbox' || t === 'label:inbox');
       const hasUnreadToken = tokens.some((t) => t === 'is:unread' || t === 'label:unread');
       const isUnreadInbox = tokens.length === 2 && hasInboxToken && hasUnreadToken;
-      const isDefaultView = isUnreadInbox && pageNum <= 1;
-      return {
-        baseQuery: decoded || DEFAULT_UNREAD_QUERY,
-        isUnreadInbox,
-        isDefaultView,
-        rawHash: hash,
-      };
+      return makeResult(decoded || DEFAULT_UNREAD_QUERY, isUnreadInbox, isUnreadInbox && pageNum <= 1);
     }
 
-    if (lower === 'inbox') {
-      return { baseQuery: 'in:inbox', isUnreadInbox: false, isDefaultView: false, rawHash: hash };
-    }
-    if (lower === 'starred') {
-      return { baseQuery: 'is:starred', isUnreadInbox: false, isDefaultView: false, rawHash: hash };
-    }
-    if (lower === 'snoozed') {
-      return { baseQuery: 'is:snoozed', isUnreadInbox: false, isDefaultView: false, rawHash: hash };
-    }
-    if (lower === 'imp') {
-      return { baseQuery: 'is:important', isUnreadInbox: false, isDefaultView: false, rawHash: hash };
-    }
-    if (lower === 'sent') {
-      return { baseQuery: 'in:sent', isUnreadInbox: false, isDefaultView: false, rawHash: hash };
-    }
-    if (lower === 'all') {
-      return { baseQuery: 'in:anywhere', isUnreadInbox: false, isDefaultView: false, rawHash: hash };
+    if (Object.prototype.hasOwnProperty.call(VIEW_QUERIES, lower)) {
+      return makeResult(VIEW_QUERIES[lower]);
     }
     if (lower.startsWith('category/')) {
-      const cat = stripped.slice('category/'.length).split('/')[0];
-      return {
-        baseQuery: `in:inbox category:${cat}`,
-        isUnreadInbox: false,
-        isDefaultView: false,
-        rawHash: hash,
-      };
+      return makeResult(`in:inbox category:${stripped.slice('category/'.length).split('/')[0]}`);
     }
     if (lower.startsWith('label/')) {
       const lbl = safeDecodeGmailPart(stripped.slice('label/'.length));
-      const formattedLbl = /\s/.test(lbl) ? `"${lbl}"` : lbl;
-      return {
-        baseQuery: `label:${formattedLbl}`,
-        isUnreadInbox: false,
-        isDefaultView: false,
-        rawHash: hash,
-      };
+      return makeResult(`label:${/\s/.test(lbl) ? `"${lbl}"` : lbl}`);
     }
 
-    return {
-      baseQuery: DEFAULT_UNREAD_QUERY,
-      isUnreadInbox: false,
-      isDefaultView: false,
-      rawHash: hash,
-    };
+    return makeResult(DEFAULT_UNREAD_QUERY);
   }
 
   function buildSenderQuery(baseQuery, target, isDomain) {
