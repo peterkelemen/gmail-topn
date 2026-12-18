@@ -283,6 +283,8 @@
       const linkEl = document.getElementById('bookmarklet-link');
       const statusEl = document.getElementById('status');
       const copyBtn = document.getElementById('copy-btn');
+      const copyBtnLabel = copyBtn.textContent;
+      let copyResetTimer = 0;
       let bookmarkletUrl = '';
 
       linkEl.addEventListener('click', function (e) {
@@ -297,10 +299,10 @@
         if (!bookmarkletUrl) return;
         try {
           await navigator.clipboard.writeText(bookmarkletUrl);
-          const orig = copyBtn.textContent;
           copyBtn.textContent = 'Copied!';
-          setTimeout(() => {
-            copyBtn.textContent = orig;
+          clearTimeout(copyResetTimer);
+          copyResetTimer = setTimeout(() => {
+            copyBtn.textContent = copyBtnLabel;
           }, 2500);
         } catch (_) {
           statusEl.className = 'status warn';
@@ -315,7 +317,7 @@
           const source = await res.text();
           const url = window.GmailTopNBookmarklet.buildBookmarkletUrl(source);
 
-          // Verify the encoded bookmarklet decodes to syntactically valid JS
+          // Verify syntax; ignore non-SyntaxError (e.g., CSP EvalError if host blocks unsafe-eval)
           const decoded = window.GmailTopNBookmarklet.decodeBookmarkletUrl(url);
           try {
             new Function(decoded);
@@ -335,7 +337,7 @@
           statusEl.className = 'status warn';
           if (window.location.protocol === 'file:') {
             statusEl.textContent =
-              'Opened via file:// — browsers block fetching gmail-topn.js locally. Serve this folder (e.g. `python3 -m http.server`) or deploy to GitHub Pages, or run `node scripts/build-bookmarklet.js | pbcopy`.';
+              'Opened via file:// — browsers block fetching gmail-topn.js locally. Serve this folder (e.g., python3 -m http.server), deploy to GitHub Pages, or run: node scripts/build-bookmarklet.js | pbcopy';
           } else {
             statusEl.textContent = 'Failed to build bookmarklet: ' + (err && err.message ? err.message : String(err));
           }

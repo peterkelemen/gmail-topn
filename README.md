@@ -29,25 +29,25 @@ You can also generate the bookmarklet URL directly from Terminal:
 node scripts/build-bookmarklet.js | pbcopy
 ```
 
-### Option B: DevTools Console (macOS)
+### Option B: DevTools Console
 
 #### 1. (Recommended) Speed up scanning 2×
 In Gmail, open **Settings (gear icon) → See all settings → General → Maximum page size** and set it to **100 conversations per page**, then click **Save Changes** at the bottom.
 *(5,000 unread threads = ~50 pages, taking roughly 1–2 minutes.)*
 
 #### 2. Copy the script to your clipboard
-From this directory in Terminal:
+From this directory in Terminal on macOS (or open and copy `gmail-topn.js` on Windows/Linux):
 ```bash
 pbcopy < gmail-topn.js
 ```
 
 #### 3. Run in Gmail's DevTools Console
-1. Open [Gmail](https://mail.google.com) in Chrome, Safari, or Firefox.
+1. Open [Gmail](https://mail.google.com) in Chrome, Edge, Brave, Firefox, or Safari.
 2. Open the JavaScript Console:
-   - **Chrome / Edge / Brave:** `Cmd + Option + J`
-   - **Firefox:** `Cmd + Option + K`
-   - **Safari:** Enable *Settings → Advanced → Show features for web developers*, then press `Cmd + Option + C`
-3. Paste (`Cmd + V`) and press `Enter`.
+   - **Chrome / Edge / Brave:** `Cmd + Option + J` (macOS) or `Ctrl + Shift + J` (Windows/Linux)
+   - **Firefox:** `Cmd + Option + K` (macOS) or `Ctrl + Shift + K` (Windows/Linux)
+   - **Safari (macOS):** Enable *Settings → Advanced → Show features for web developers*, then press `Cmd + Option + C`
+3. Paste (`Cmd + V` / `Ctrl + V`) and press `Enter`.
    - *Chrome note:* The first time you paste into DevTools, Chrome may ask you to type `allow pasting` and press `Enter` before pasting.
 
 ### Scanning Your Unread Inbox
@@ -65,7 +65,7 @@ A floating **Gmail Top N** panel appears in the bottom-right corner:
 Once the scan finishes (or even while paused):
 
 1. Switch between **Top Senders** (individual email addresses), **Top Domains** (rolls up e.g. `alerts@`, `orders@`, `noreply@` under `@company.com`), and **Top Subjects** (groups recurring subjects case-insensitively after stripping `Re:` / `Fwd:` / `Fw:` prefixes).
-2. Click **Open** next to any top sender, domain, or subject (or `Cmd + Click` to open in a new tab). Gmail filters directly to `in:inbox is:unread from:<sender>`, `from:@<domain>`, or `subject:"<subject>"`.
+2. Click **Open** next to any top sender, domain, or subject (`Cmd`/`Ctrl + Click` to open in a new tab). Gmail filters directly to your scanned view's query (default `in:inbox is:unread`) plus `from:<sender>`, `from:@<domain>`, or `subject:"<subject>"`.
 3. Click **Minimize** on the panel if you want extra screen space, or drag the **top-left corner** of the panel to resize its width and height (double-click to reset to default size).
 4. In Gmail, click the top-left **Select All** checkbox → click **"Select all conversations that match this search"** → **Archive**, **Delete**, or **More → Filter messages like these**.
 5. Restore the panel from the floating pill, check off the item's checkbox, and move to the next one.

@@ -11,7 +11,7 @@
 - **Transient `.Dj` visibility:** Gmail transiently hides `.Dj` during SPA `hashchange` transitions; keep `resolveRangeLabel()` / `state.lastRangeText` fallback active while scanning and refresh `renderStatus()` before `sleep(state.delayMs)`.
 
 ## Verification
-Before every commit touching `gmail-topn.js`, `bookmarklet.js`, or tests, run:
+Before every commit touching `gmail-topn.js`, `bookmarklet.js`, `scripts/build-bookmarklet.js`, or tests, run:
 ```bash
 node --test test/gmail-topn.test.js && node scripts/build-bookmarklet.js > /dev/null
 ```
