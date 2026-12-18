@@ -1675,13 +1675,16 @@
 
   function scanCurrentPage() {
     const rows = getVisibleThreadRows(doc, win);
+    const ids = [];
     for (const row of rows) {
       const parsed = extractThreadFromRow(row, state.ownEmail, win);
-      if (parsed && !state.threads.has(parsed.threadId)) {
+      if (!parsed) continue;
+      ids.push(parsed.threadId);
+      if (!state.threads.has(parsed.threadId)) {
         state.threads.set(parsed.threadId, parsed);
       }
     }
-    return { rowCount: rows.length, fingerprint: pageFingerprint(rows) };
+    return { rowCount: rows.length, fingerprint: ids.join('|') };
   }
 
   async function waitForPageChange(prevFingerprint, prevRangeText, olderBtn) {
