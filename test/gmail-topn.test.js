@@ -718,7 +718,7 @@ describe('Panel geometry', () => {
 });
 
 describe('Security & Trusted Types compliance', () => {
-  it('never uses innerHTML, outerHTML, insertAdjacentHTML, eval, network APIs, or literal BOMs', () => {
+  it('never uses innerHTML, cssText, style injection, eval, network APIs, or literal BOMs', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', 'gmail-topn.js'), 'utf8');
     // Strip comments with the JS-aware compactor so URLs like https:// never hide code on the same line
     const codeOnly = bookmarklet.compactJs(src);
@@ -729,6 +729,8 @@ describe('Security & Trusted Types compliance', () => {
       /\.innerHTML\b/,
       /\.outerHTML\b/,
       /\.insertAdjacentHTML\b/,
+      /\.cssText\b/,
+      /\bcreateElement\s*\(\s*['"]style['"]\s*\)/i,
       /\bdocument\.write\b/,
       /\beval\s*\(/,
       /\bnew\s+Function\b/,
