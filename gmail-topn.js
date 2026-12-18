@@ -179,22 +179,22 @@
     return makeResult(DEFAULT_UNREAD_QUERY);
   }
 
+  // Appends a search clause to the scanned view's query (the unread inbox by default)
+  function appendClause(baseQuery, clause) {
+    const base = (baseQuery || DEFAULT_UNREAD_QUERY).trim();
+    if (!clause) return base;
+    return base ? `${base} ${clause}` : clause;
+  }
+
   function buildSenderQuery(baseQuery, target, isDomain) {
-    const cleanBase = (baseQuery || DEFAULT_UNREAD_QUERY).trim();
-    const fromClause = isDomain ? `from:@${target}` : `from:${target}`;
-    return cleanBase ? `${cleanBase} ${fromClause}` : fromClause;
+    return appendClause(baseQuery, isDomain ? `from:@${target}` : `from:${target}`);
   }
 
   function buildSubjectQuery(baseQuery, subject, isEmpty) {
-    const cleanBase = (baseQuery || DEFAULT_UNREAD_QUERY).trim();
-    if (isEmpty || !subject || subject.toLowerCase() === '(no subject)') {
-      return cleanBase;
-    }
     // Strip embedded double quotes so Gmail's subject:"..." phrase stays valid
-    const safeSubject = collapseWhitespace(subject.replace(/"+/g, ' '));
-    if (!safeSubject) return cleanBase;
-    const subjectClause = `subject:"${safeSubject}"`;
-    return cleanBase ? `${cleanBase} ${subjectClause}` : subjectClause;
+    const safeSubject = isEmpty ? '' : collapseWhitespace((subject || '').replace(/"+/g, ' '));
+    const isPlaceholder = !safeSubject || safeSubject.toLowerCase() === '(no subject)';
+    return appendClause(baseQuery, isPlaceholder ? '' : `subject:"${safeSubject}"`);
   }
 
   function buildGmailSearchHash(query) {
