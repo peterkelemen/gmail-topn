@@ -818,6 +818,11 @@
     lastRangeText: '',
   };
 
+  // Scanned thread count formatted for status text, e.g. "1,234"
+  function threadCountText() {
+    return state.threads.size.toLocaleString();
+  }
+
   function getSummary() {
     if (!state.summary) {
       state.summary = aggregateResults(state.threads, {
@@ -1008,7 +1013,7 @@
   }
 
   function updatePill() {
-    const count = state.threads.size.toLocaleString();
+    const count = threadCountText();
     if (state.scanning) pill.textContent = `Scanning… (${count} threads)`;
     else if (state.threads.size > 0) pill.textContent = `Gmail Top N (${count} threads)`;
     else pill.textContent = 'Gmail Top N';
@@ -1428,7 +1433,7 @@
     const elapsedSec = state.startedAt ? Math.max(0, Math.round((endTs - state.startedAt) / 1000)) : 0;
     const parts = [
       `Pages: ${state.pagesScanned}`,
-      `Unique threads: ${state.threads.size.toLocaleString()}`,
+      `Unique threads: ${threadCountText()}`,
     ];
     if (state.threads.size > 0) {
       const summary = getSummary();
@@ -1744,18 +1749,18 @@
 
         state.pagesScanned += 1;
         state.summary = null;
-        state.statusMessage = `Scanning page ${state.pagesScanned} (${state.threads.size.toLocaleString()} unique threads)…`;
+        state.statusMessage = `Scanning page ${state.pagesScanned} (${threadCountText()} unique threads)…`;
         renderStatus();
         renderResults();
 
         if (state.maxPages > 0 && state.pagesScanned >= state.maxPages) {
-          state.statusMessage = `Reached max pages cap (${state.maxPages}). Showing top results from ${state.threads.size.toLocaleString()} threads.`;
+          state.statusMessage = `Reached max pages cap (${state.maxPages}). Showing top results from ${threadCountText()} threads.`;
           break;
         }
 
         const older = findOlderButton(doc, win);
         if (!older || older.disabled) {
-          state.statusMessage = `Scan complete! Analyzed ${state.threads.size.toLocaleString()} unique threads across ${state.pagesScanned} page(s).`;
+          state.statusMessage = `Scan complete! Analyzed ${threadCountText()} unique threads across ${state.pagesScanned} page(s).`;
           break;
         }
 
@@ -1771,7 +1776,7 @@
           break;
         }
         if (!waitRes.changed) {
-          state.statusMessage = `Stopped waiting for next page (reached end or Gmail stalled). Kept all ${state.threads.size.toLocaleString()} scanned threads.`;
+          state.statusMessage = `Stopped waiting for next page (reached end or Gmail stalled). Kept all ${threadCountText()} scanned threads.`;
           break;
         }
 
@@ -1782,13 +1787,13 @@
       }
     } catch (err) {
       console.error('[Gmail Top N] Scan error:', err);
-      state.statusMessage = `Error during scan: ${err && err.message ? err.message : String(err)} (kept ${state.threads.size} threads).`;
+      state.statusMessage = `Error during scan: ${err && err.message ? err.message : String(err)} (kept ${threadCountText()} threads).`;
     } finally {
       state.scanning = false;
       state.paused = false;
       state.finishedAt = Date.now();
       if (state.stopped) {
-        state.statusMessage = `Scan stopped early. Showing results from ${state.threads.size.toLocaleString()} threads across ${state.pagesScanned} page(s).`;
+        state.statusMessage = `Scan stopped early. Showing results from ${threadCountText()} threads across ${state.pagesScanned} page(s).`;
       }
       state.summary = null; // an error may have interrupted a page after it added threads
       if (state.pagesScanned > 0) {
