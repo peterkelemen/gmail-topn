@@ -315,11 +315,15 @@
   /**
    * Builds a self-contained `javascript:` bookmarklet URI from JS source.
    * Wraps in an IIFE returning undefined so the browser never navigates away from Gmail.
+   * Encodes only WHATWG-unsafe/HTML-unsafe characters (`%`, `#`, `?`, `"`, `<`, `>`,
+   * whitespace/controls, and non-ASCII) so `{}`/`[]`/`|`/`\` stay 1 byte instead of 3.
    */
   function buildBookmarkletUrl(source) {
     const compacted = compactJs(source);
     const wrapped = `(function(){${compacted}})()`;
-    const encoded = encodeURI(wrapped).replace(/#/g, '%23').replace(/\?/g, '%3F');
+    const encoded = wrapped.replace(/[\x00-\x20\x7f"#%?<>]|[^\x00-\x7f]+/g, (m) =>
+      encodeURIComponent(m)
+    );
     return 'javascript:' + encoded;
   }
 
