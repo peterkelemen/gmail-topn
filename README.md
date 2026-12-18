@@ -81,7 +81,7 @@ All exports are generated locally in your browser:
 - **JSON** — Full scan dataset.
 - **Console Table** — Prints the current Top N tab directly in DevTools Console.
 
-You can also interact from the DevTools Console via `window.__gmailTopN` (also aliased as `window.__gmailTopSenders`):
+You can also interact from the DevTools Console via `window.__gmailTopN`:
 ```js
 __gmailTopN.getTopSenders(25)
 __gmailTopN.getTopDomains(25)

@@ -827,9 +827,8 @@
   }
 
   // If already loaded, restore panel instead of duplicating
-  const existingController = win.__gmailTopN || win.__gmailTopSenders;
-  if (existingController && typeof existingController.show === 'function') {
-    existingController.show();
+  if (win.__gmailTopN && typeof win.__gmailTopN.show === 'function') {
+    win.__gmailTopN.show();
     console.info('[Gmail Top N] Restored existing panel.');
     return;
   }
@@ -1940,8 +1939,8 @@
   refreshViewContext();
   renderResults();
 
-  // Expose convenient console handle (keep __gmailTopSenders alias for compatibility)
-  const controller = {
+  // Expose convenient console handle
+  win.__gmailTopN = {
     version: '1.1.0',
     show: () => {
       setMinimized(false);
@@ -1957,8 +1956,6 @@
     getTopDomains: (n) => getSummary().domains.slice(0, n || state.topN),
     getTopSubjects: (n) => getSummary().subjects.slice(0, n || state.topN),
   };
-  win.__gmailTopN = controller;
-  win.__gmailTopSenders = controller;
 
   console.info(
     '%c[Gmail Top N] Loaded!%c Use the floating panel in the bottom-right corner (or window.__gmailTopN in Console).',
