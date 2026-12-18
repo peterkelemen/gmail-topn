@@ -376,6 +376,27 @@
   // Aggregation engine
   // ---------------------------------------------------------------------------
 
+  // Credit each conversation to its highest-ranked participant only.
+  function addCoverage(threads, ranked, key) {
+    const ranks = new Map(ranked.map((item, index) => [item[key], index]));
+    const counts = Array(ranked.length).fill(0);
+    for (const thread of threads.values()) {
+      let first = ranked.length;
+      for (const { email } of thread.senders) {
+        const value = key === 'domain' ? extractDomain(email) : email;
+        const index = ranks.get(value);
+        if (index < first) first = index;
+      }
+      if (first < ranked.length) counts[first] += 1;
+    }
+
+    let covered = 0;
+    for (const [index, item] of ranked.entries()) {
+      covered += counts[index];
+      item.cumulativeThreads = covered;
+    }
+  }
+
   function aggregateResults(threadsMap, options) {
     const opts = options || {};
     const baseQuery = opts.baseQuery || DEFAULT_UNREAD_QUERY;
@@ -484,6 +505,9 @@
         query: buildSenderQuery(baseQuery, d.domain, true),
       };
     });
+
+    addCoverage(threadsMap, senders, 'email');
+    addCoverage(threadsMap, domains, 'domain');
 
     const subjects = rankEntries(subjectStats, (s) => {
       const subject = sortedKeysDesc(s.displayCounts)[0];
@@ -1503,6 +1527,18 @@
         })
       );
       return;
+    }
+
+    if (!state.filterText && state.activeTab !== 'subjects') {
+      const covered = visibleItems[visibleItems.length - 1].cumulativeThreads;
+      const total = state.threads.size;
+      const threshold = getSummary()[state.activeTab].find((item) => item.cumulativeThreads >= total * 0.8);
+      const pct = ((covered / total) * 100).toFixed(1);
+      resultsContainer.appendChild(el('div', {
+        text: `Top ${visibleItems.length} ${state.activeTab} cover ${covered.toLocaleString()} of ${threadCountText()} scanned threads (${pct}%).` +
+          (threshold ? ` Top ${threshold.rank} reach 80%.` : ''),
+        style: { padding: '6px 4px', fontSize: '12px', color: COLORS.textLabel },
+      }));
     }
 
     for (const item of visibleItems) {
