@@ -72,6 +72,12 @@ Once the scan finishes (or even while paused):
 
 ---
 
+### Estimate a cleanup
+
+After scanning, use **+** and **−** across tabs to see the combined count of distinct conversations, duplicate matches and remaining scanned threads. **Clear** resets the estimate. Review checkboxes work independently.
+
+**Preview in Gmail** opens a live search in a new tab. Check the results before acting, especially for subject phrases and partial scans. Complex searches and groups without a safe search clause get a local estimate only.
+
 ## Export Options
 
 All exports are generated locally in your browser:

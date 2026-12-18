@@ -519,6 +519,30 @@ describe('Aggregation, deduplication & exports', () => {
   });
 });
 
+describe('Cleanup estimate', () => {
+  it('unions selections across tabs and counts duplicate matches', () => {
+    const threads = new Map([
+      [1, { subject: 'Re: Sale', senders: [{ email: 'a@x.org' }, { email: 'b@x.org' }] }],
+      [2, { subject: 'Sale', senders: [{ email: 'c@y.org' }] }],
+      [3, { subject: 'Other', senders: [{ email: 'd@z.org' }] }],
+    ]);
+    const selected = new Map([
+      ['senders:a@x.org', { email: 'a@x.org', threadCount: 1 }],
+      ['domains:x.org', { domain: 'x.org', threadCount: 1 }],
+      ['subjects:sale', { subject: 'Sale', threadCount: 2 }],
+    ]);
+    assert.deepEqual(gts.planCleanup(threads, selected), { covered: 2, overlap: 2, remaining: 1 });
+    assert.equal(gts.buildPreviewQuery('is:unread', selected),
+      'is:unread {from:a@x.org from:@x.org subject:"Sale"}');
+    assert.equal(gts.buildPreviewQuery('is:unread OR is:starred', selected), null);
+    assert.equal(gts.buildPreviewQuery('x'.repeat(1800), selected), null);
+    selected.set('subjects:(no subject)', { isEmpty: true });
+    assert.equal(gts.buildPreviewQuery('is:unread', selected), null);
+    selected.clear();
+    assert.equal(gts.buildPreviewQuery('is:unread', selected), null);
+  });
+});
+
 describe('Security & Trusted Types compliance', () => {
   it('never uses innerHTML, outerHTML, insertAdjacentHTML, eval, or network APIs', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', 'gmail-topn.js'), 'utf8');
