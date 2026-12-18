@@ -301,6 +301,12 @@
       .replace(/'/g, '&#39;');
   }
 
+  function formatSenderSummary(item, unit, limit, ellipsis) {
+    const shown = item.topSenders.slice(0, limit).join(', ');
+    const tail = ellipsis && item.uniqueSenderCount > limit ? '…' : '';
+    return `${item.uniqueSenderCount} ${unit}: ${shown}${tail}`;
+  }
+
   function buildStandaloneHtmlReport(summary, topN) {
     const senders = summary.senders.slice(0, topN);
     const domains = summary.domains.slice(0, topN);
@@ -333,22 +339,17 @@
         `<div class="sub">${escapeHtml(s.email)}</div>` +
         (s.sampleSubjects[0] ? `<div class="subj">${escapeHtml(s.sampleSubjects[0])}</div>` : '')
     );
-    const domainsCard = renderCard(
-      'Domains',
-      'Domain',
-      domains,
-      (d) =>
-        `<div class="primary">${escapeHtml(d.domain)}</div>` +
-        `<div class="sub">${d.uniqueSenderCount} sender(s): ${escapeHtml(d.topSenders.slice(0, 3).join(', '))}</div>`
-    );
-    const subjectsCard = renderCard(
-      'Subjects',
-      'Subject',
-      subjects,
-      (s) =>
-        `<div class="primary">${escapeHtml(s.subject)}</div>` +
-        `<div class="sub">${s.uniqueSenderCount} sender(s): ${escapeHtml(s.topSenders.slice(0, 3).join(', '))}</div>`
-    );
+    const renderGroupCard = (plural, colName, items, getPrimary) =>
+      renderCard(
+        plural,
+        colName,
+        items,
+        (item) =>
+          `<div class="primary">${escapeHtml(getPrimary(item))}</div>` +
+          `<div class="sub">${escapeHtml(formatSenderSummary(item, 'sender(s)', 3, false))}</div>`
+      );
+    const domainsCard = renderGroupCard('Domains', 'Domain', domains, (d) => d.domain);
+    const subjectsCard = renderGroupCard('Subjects', 'Subject', subjects, (s) => s.subject);
 
     const reportCss =
       'body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;max-width:1080px;margin:28px auto;padding:0 20px;color:#1f2937;background:#f8fafc}' +
@@ -1297,8 +1298,7 @@
       getId: (d) => d.domain,
       matches: (d, q) => d.domain.includes(q) || d.topSenders.some((addr) => addr.includes(q)),
       primary: (d) => d.domain,
-      secondary: (d) =>
-        `${d.uniqueSenderCount} address(es): ${d.topSenders.slice(0, 2).join(', ')}${d.uniqueSenderCount > 2 ? '…' : ''}`,
+      secondary: (d) => formatSenderSummary(d, 'address(es)', 2, true),
       openedLabel: (d) => '@' + d.domain,
     },
     subjects: {
@@ -1308,8 +1308,7 @@
       matches: (s, q) =>
         s.subject.toLowerCase().includes(q) || s.topSenders.some((addr) => addr.includes(q)),
       primary: (s) => s.subject,
-      secondary: (s) =>
-        `${s.uniqueSenderCount} sender(s): ${s.topSenders.slice(0, 2).join(', ')}${s.uniqueSenderCount > 2 ? '…' : ''}`,
+      secondary: (s) => formatSenderSummary(s, 'sender(s)', 2, true),
       openedLabel: (s) => s.subject.slice(0, 32),
     },
   };
