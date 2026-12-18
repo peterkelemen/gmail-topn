@@ -13,32 +13,44 @@ const bookmarklet = require('../bookmarklet.js');
 // Minimal Mock DOM helper for testing Gmail DOM traversal without external deps
 // -----------------------------------------------------------------------------
 function matchesCompound(node, compound) {
+  if (!compound) throw new Error('Empty mock selector');
   let rest = compound;
+  let tag = null;
   const tagMatch = rest.match(/^[a-zA-Z][a-zA-Z0-9-]*/);
   if (tagMatch) {
-    if (node.tagName !== tagMatch[0].toUpperCase()) return false;
+    tag = tagMatch[0].toUpperCase();
     rest = rest.slice(tagMatch[0].length);
   }
   const tokenRx = /\.([a-zA-Z0-9_-]+)|\[([a-zA-Z0-9_-]+)(?:(\*?=)"([^"]*)")?\]/g;
+  const checks = [];
   let consumed = 0;
   let m;
   while ((m = tokenRx.exec(rest)) !== null) {
-    if (m.index !== consumed) return false;
+    if (m.index !== consumed) {
+      throw new Error(`Unsupported mock selector syntax: "${compound}"`);
+    }
     consumed = tokenRx.lastIndex;
-    if (m[1]) {
-      if (!node.classList.contains(m[1])) return false;
+    checks.push(m);
+  }
+  if (consumed !== rest.length) {
+    throw new Error(`Unsupported mock selector syntax: "${compound}"`);
+  }
+  if (tag && node.tagName !== tag) return false;
+  for (const tok of checks) {
+    if (tok[1]) {
+      if (!node.classList.contains(tok[1])) return false;
     } else {
-      const val = node.getAttribute(m[2]);
-      if (m[3] === '=') {
-        if (val !== m[4]) return false;
-      } else if (m[3] === '*=') {
-        if (!val || !val.includes(m[4])) return false;
+      const val = node.getAttribute(tok[2]);
+      if (tok[3] === '=') {
+        if (val !== tok[4]) return false;
+      } else if (tok[3] === '*=') {
+        if (!val || !val.includes(tok[4])) return false;
       } else if (!val) {
         return false;
       }
     }
   }
-  return consumed === rest.length && compound.length > 0;
+  return true;
 }
 
 function matchesSelector(node, sel) {
@@ -151,11 +163,15 @@ describe('Email normalization & own-email detection', () => {
     assert.equal(gts.extractDomain('bad'), '');
   });
 
+  it('sanitizes display names and suppresses redundant me/email labels', () => {
+    assert.equal(gts.sanitizeDisplayName('  Acme   Billing  ', 'billing@acme.com'), 'Acme Billing');
+    assert.equal(gts.sanitizeDisplayName('Me', 'me@gmail.com'), '');
+    assert.equal(gts.sanitizeDisplayName('alice@acme.com', 'alice@acme.com'), '');
+    assert.equal(gts.sanitizeDisplayName('', 'alice@acme.com'), '');
+  });
+
   it('detects own email from Gmail title or Google Account aria-label', () => {
-    const docFromTitle = {
-      title: 'Search results - alex.smith@gmail.com - Gmail',
-      querySelectorAll: () => [],
-    };
+    const docFromTitle = makeDoc({ title: 'Search results - alex.smith@gmail.com - Gmail' });
     assert.equal(gts.detectOwnEmail(docFromTitle), 'alex.smith@gmail.com');
 
     const docFromAvatar = makeDoc({
@@ -211,6 +227,28 @@ describe('Gmail hash & URL helpers', () => {
 
     const domQ = gts.buildSenderQuery('in:inbox is:unread', 'acme.com', true);
     assert.equal(domQ, 'in:inbox is:unread from:@acme.com');
+    assert.equal(gts.buildGmailSearchHash(gts.DEFAULT_UNREAD_QUERY), '#search/in%3Ainbox+is%3Aunread');
+  });
+
+  it('normalizes subjects and builds safe Gmail subject search queries', () => {
+    assert.deepEqual(gts.normalizeSubject('  Re: FW:   Daily   Alert  '), {
+      key: 'daily alert',
+      display: 'Daily Alert',
+      isEmpty: false,
+    });
+    assert.deepEqual(gts.normalizeSubject('(no subject)'), {
+      key: '(no subject)',
+      display: '(no subject)',
+      isEmpty: true,
+    });
+    assert.equal(
+      gts.buildSubjectQuery('in:inbox is:unread', 'Big "Summer" Sale', false),
+      'in:inbox is:unread subject:"Big Summer Sale"'
+    );
+    assert.equal(
+      gts.buildSubjectQuery('in:inbox is:unread', '(no subject)', true),
+      'in:inbox is:unread'
+    );
   });
 
   it('computes Page 1 hash while keeping the current view and search terms', () => {
@@ -258,6 +296,43 @@ describe('Gmail DOM extraction & resilience', () => {
     const rows = gts.getVisibleThreadRows(doc, mockWin);
     assert.equal(rows.length, 1);
     assert.equal(rows[0], activeRow);
+  });
+
+  it('evaluates visibility, picks the active main container with rows, and falls back to tbody tr', () => {
+    const fixedEl = makeEl({ visible: true });
+    fixedEl.offsetParent = null;
+    fixedEl.computedStyle.position = 'fixed';
+    assert.equal(gts.isElementVisible(fixedEl, mockWin), true);
+    assert.equal(gts.isElementVisible(makeEl({ visible: false }), mockWin), false);
+
+    const emptyMain = makeEl({ attrs: { role: 'main' }, visible: true });
+    const fallbackRow = makeEl({
+      tag: 'tr',
+      children: [makeEl({ tag: 'span', attrs: { email: 'fallback@acme.com' } })],
+    });
+    const tableMain = makeEl({
+      attrs: { role: 'main' },
+      visible: true,
+      children: [makeEl({ tag: 'tbody', children: [fallbackRow] })],
+    });
+    const doc = makeDoc({ children: [emptyMain, tableMain] });
+
+    assert.equal(gts.findActiveMainContainer(doc, mockWin), tableMain);
+    assert.deepEqual(gts.getVisibleThreadRows(doc, mockWin), [fallbackRow]);
+  });
+
+  it('prefers visible span.bog when extracting subject from a row', () => {
+    const row = makeEl({
+      tag: 'tr',
+      classes: ['zA', 'zE'],
+      children: [
+        makeEl({ tag: 'span', attrs: { email: 'alerts@svc.io', name: 'Alerts' } }),
+        makeEl({ tag: 'span', classes: ['bog'], visible: false, text: 'Hidden Duplicate' }),
+        makeEl({ tag: 'span', classes: ['bog'], visible: true, text: 'Visible Subject' }),
+      ],
+    });
+    const parsed = gts.extractThreadFromRow(row, null, mockWin);
+    assert.equal(parsed.subject, 'Visible Subject');
   });
 
   it('deduplicates duplicate Gmail sender cells and filters out own email on multi-participant threads', () => {
@@ -398,39 +473,75 @@ describe('Pagination detection & Closure button dispatch', () => {
     gts.clickClosureButton(btn, mockWin);
     assert.deepEqual(fired, ['mousedown', 'mouseup', 'click']);
   });
+
+  it('detects disabled Closure buttons and visible Gmail loading banners', () => {
+    const enabledBtn = makeEl({ tag: 'button' });
+    const nativeDisabled = makeEl({ tag: 'button' });
+    nativeDisabled.disabled = true;
+    const closureDisabled = makeEl({ classes: ['T-I-JE'] });
+
+    assert.equal(gts.isButtonDisabled(enabledBtn), false);
+    assert.equal(gts.isButtonDisabled(nativeDisabled), true);
+    assert.equal(gts.isButtonDisabled(closureDisabled), true);
+
+    const loadingDoc = makeDoc({
+      children: [makeEl({ classes: ['v1'], text: 'Loading...' })],
+    });
+    const hiddenLoadingDoc = makeDoc({
+      children: [makeEl({ attrs: { role: 'alert' }, visible: false, text: 'Loading...' })],
+    });
+    assert.equal(gts.isGmailLoading(loadingDoc, mockWin), true);
+    assert.equal(gts.isGmailLoading(hiddenLoadingDoc, mockWin), false);
+  });
 });
 
 describe('Aggregation, deduplication & exports', () => {
   it('ranks top senders, domains, and normalized subjects with dominant casing', () => {
-    const threads = new Map();
-    threads.set('t1', {
-      threadId: 't1',
-      subject: 'Order confirmed',
-      senders: [{ email: 'orders@shop.com', name: 'Shop' }],
-    });
-    threads.set('t2', {
-      threadId: 't2',
-      subject: 'Re: Fwd: Order confirmed',
-      senders: [
-        { email: 'orders@shop.com', name: 'Shop' },
-        { email: 'shipping@shop.com', name: 'Shop Logistics' },
+    const threads = new Map([
+      [
+        't1',
+        {
+          threadId: 't1',
+          subject: 'Order confirmed',
+          senders: [{ email: 'orders@shop.com', name: 'Shop' }],
+        },
       ],
-    });
-    threads.set('t3', {
-      threadId: 't3',
-      subject: 'ORDER CONFIRMED',
-      senders: [{ email: 'support@shop.com', name: 'Shop Support' }],
-    });
-    threads.set('t4', {
-      threadId: 't4',
-      subject: 'Weekly digest',
-      senders: [{ email: 'digest@news.io', name: 'News' }],
-    });
-    threads.set('t5', {
-      threadId: 't5',
-      subject: '',
-      senders: [{ email: 'anon@example.com', name: '' }],
-    });
+      [
+        't2',
+        {
+          threadId: 't2',
+          subject: 'Re: Fwd: Order confirmed',
+          senders: [
+            { email: 'orders@shop.com', name: 'Shop' },
+            { email: 'shipping@shop.com', name: 'Shop Logistics' },
+          ],
+        },
+      ],
+      [
+        't3',
+        {
+          threadId: 't3',
+          subject: 'ORDER CONFIRMED',
+          senders: [{ email: 'support@shop.com', name: 'Shop Support' }],
+        },
+      ],
+      [
+        't4',
+        {
+          threadId: 't4',
+          subject: 'Weekly digest',
+          senders: [{ email: 'digest@news.io', name: 'News' }],
+        },
+      ],
+      [
+        't5',
+        {
+          threadId: 't5',
+          subject: '',
+          senders: [{ email: 'anon@example.com', name: '' }],
+        },
+      ],
+    ]);
 
     const summary = gts.aggregateResults(threads, {
       baseQuery: 'in:inbox is:unread',
@@ -465,45 +576,12 @@ describe('Aggregation, deduplication & exports', () => {
     assert.equal(emptySubj.query, 'in:inbox is:unread');
   });
 
-  it('normalizes subjects and builds safe Gmail subject search queries', () => {
-    assert.deepEqual(gts.normalizeSubject('  Re: FW:   Daily   Alert  '), {
-      key: 'daily alert',
-      display: 'Daily Alert',
-      isEmpty: false,
-    });
-    assert.deepEqual(gts.normalizeSubject('(no subject)'), {
-      key: '(no subject)',
-      display: '(no subject)',
-      isEmpty: true,
-    });
-    assert.equal(
-      gts.buildSubjectQuery('in:inbox is:unread', 'Big "Summer" Sale', false),
-      'in:inbox is:unread subject:"Big Summer Sale"'
-    );
-    assert.equal(
-      gts.buildSubjectQuery('in:inbox is:unread', '(no subject)', true),
-      'in:inbox is:unread'
-    );
-  });
-
-  it('prefers visible span.bog when extracting subject from a row', () => {
-    const row = makeEl({
-      tag: 'tr',
-      classes: ['zA', 'zE'],
-      children: [
-        makeEl({ tag: 'span', attrs: { email: 'alerts@svc.io', name: 'Alerts' } }),
-        makeEl({ tag: 'span', classes: ['bog'], visible: false, text: 'Hidden Duplicate' }),
-        makeEl({ tag: 'span', classes: ['bog'], visible: true, text: 'Visible Subject' }),
-      ],
-    });
-    const parsed = gts.extractThreadFromRow(row, null, mockWin);
-    assert.equal(parsed.subject, 'Visible Subject');
-  });
-
-  it('escapes CSV cells safely and neutralizes formula injection', () => {
+  it('escapes CSV cells and HTML entities safely and neutralizes formula injection', () => {
     assert.equal(gts.escapeCsvCell('Hello, "World"'), '"Hello, ""World"""');
     assert.equal(gts.escapeCsvCell('=HYPERLINK("http://evil")'), '"\'=HYPERLINK(""http://evil"")"');
     assert.equal(gts.escapeCsvCell('+123'), "'+123");
+    assert.equal(gts.escapeHtml(`<a href="x">'&'</a>`), '&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;');
+    assert.equal(gts.escapeHtml(null), '');
   });
 
   it('generates valid CSV, TSV, and HTML reports including Top Subjects', () => {
@@ -561,7 +639,9 @@ describe('Aggregation, deduplication & exports', () => {
     assert.ok(html.includes('<h2>Top 1 Subjects</h2>'));
     assert.ok(html.includes('Unique subjects: <strong>1</strong>'));
   });
+});
 
+describe('Panel geometry', () => {
   it('clamps panel resize dimensions within minimum and viewport bounds', () => {
     assert.deepEqual(gts.clampPanelSize(700, 620, 1440, 900), { width: 700, height: 620 });
     assert.deepEqual(gts.clampPanelSize(120, 100, 1440, 900), { width: 360, height: 300 });
