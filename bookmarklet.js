@@ -245,18 +245,7 @@
         flushWhitespace(ch);
         const start = i;
         i += 1;
-        while (
-          i < len &&
-          ((src[i] >= '0' && src[i] <= '9') ||
-            (src[i] >= 'a' && src[i] <= 'f') ||
-            (src[i] >= 'A' && src[i] <= 'F') ||
-            src[i] === '.' ||
-            src[i] === 'x' ||
-            src[i] === 'X' ||
-            src[i] === '_')
-        ) {
-          i += 1;
-        }
+        while (i < len && /[0-9a-fA-FxX._]/.test(src[i])) i += 1;
         out += src.slice(start, i);
         prevTokenKind = 'value';
         atLineStart = false;
@@ -264,32 +253,18 @@
       }
 
       // Track braces inside template literal `${ ... }` expressions
-      if (templateBraceDepths.length > 0) {
+      if (templateBraceDepths.length > 0 && (ch === '{' || ch === '}')) {
         if (ch === '{') {
-          flushWhitespace(ch);
           templateBraceDepths[templateBraceDepths.length - 1] += 1;
-          out += '{';
-          i += 1;
-          prevTokenKind = 'expr';
-          atLineStart = false;
-          continue;
-        }
-        if (ch === '}') {
-          if (templateBraceDepths[templateBraceDepths.length - 1] === 0) {
-            flushWhitespace(ch);
-            templateBraceDepths.pop();
-            out += '}';
-            i += 1;
-            consumeTemplateBody();
-            continue;
-          }
+        } else if (templateBraceDepths[templateBraceDepths.length - 1] === 0) {
           flushWhitespace(ch);
-          templateBraceDepths[templateBraceDepths.length - 1] -= 1;
+          templateBraceDepths.pop();
           out += '}';
           i += 1;
-          prevTokenKind = 'expr';
-          atLineStart = false;
+          consumeTemplateBody();
           continue;
+        } else {
+          templateBraceDepths[templateBraceDepths.length - 1] -= 1;
         }
       }
 
