@@ -2,9 +2,9 @@
 
 ## Architecture & Security Invariants
 - **Zero dependencies & 100% local:** No external network calls (`fetch`, `XMLHttpRequest`, `sendBeacon`).
-- **Trusted Types & CSP safe:** Never use `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, `eval`, or `new Function` in `gmail-topn.js`.
+- **Trusted Types & CSP safe:** Never use `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, `eval`, `new Function`, `style.cssText`, or `<style>` injection in `gmail-topn.js`; keep inline styling on individual CSSOM properties (`Object.assign(node.style, ...)`).
 - **Bookmarklet size budget & determinism:** Keep the bookmarklet built by `scripts/build-bookmarklet.js` well under `MAX_BOOKMARKLET_BYTES` (64 KB), wrap the Node-only `module.exports` block in `/* @node-only-start */` / `/* @node-only-end */`, keep `compactJs()` identifier-preserving (used by the security test) while `buildBookmarkletUrl()` runs `mangleLocals()`, and keep mangling deterministic across Node and browsers (never branch on host `globalThis`/`window` keys).
-- **Explicit Unicode escapes:** Use `'\uFEFF'` (never a literal UTF-8 BOM character) in `formatCsv()`.
+- **Export safety:** Use `'\uFEFF'` (never a literal UTF-8 BOM character) in `formatCsv()`, and keep spreadsheet formula neutralization (`neutralizeFormula()`) applied to both CSV and TSV exports.
 
 ## Gmail DOM & Scanner Invariants
 - **Page fingerprint parity:** `scanPageRows()` (used by `scanCurrentPage()`) and `pageFingerprint()` (used by `waitForPageChange()`) must stay in exact parity so rows with a thread ID but no parseable sender never cause false page-change detection.
@@ -15,4 +15,4 @@ Before every commit touching `gmail-topn.js`, `bookmarklet.js`, `scripts/build-b
 ```bash
 node --test test/gmail-topn.test.js && node scripts/build-bookmarklet.js > /dev/null
 ```
-Report test pass count and resulting bookmarklet size.
+Report test pass count and resulting bookmarklet size. In Node `vm` browser tests, `.unref()` mocked `setTimeout` handles so UI toast timers (`showFeedback`) do not stall test exit.
