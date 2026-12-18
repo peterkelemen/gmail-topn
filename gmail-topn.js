@@ -1213,10 +1213,11 @@
   });
   const NAV_UNREAD_MSG = 'Navigating to in:inbox is:unread…';
   let onDefaultView = false;
+  let navRefreshTimer = 0;
   const goUnreadBtn = makeBtn(
     'Go to Unread Inbox',
     { primary: true, compact: true },
-    async () => {
+    () => {
       if (isScanning()) return;
       win.location.hash = buildGmailSearchHash(DEFAULT_UNREAD_QUERY);
       if (state.threads.size === 0) {
@@ -1225,11 +1226,13 @@
         showFeedback('Opened in:inbox is:unread');
       }
       renderStatus();
-      await sleep(1200);
-      if (!isScanning() && state.statusMessage === NAV_UNREAD_MSG) {
-        state.statusMessage = 'Ready. Click Start Scan to analyze this view.';
-      }
-      refreshViewContext();
+      win.clearTimeout(navRefreshTimer);
+      navRefreshTimer = win.setTimeout(() => {
+        if (!isScanning() && state.statusMessage === NAV_UNREAD_MSG) {
+          state.statusMessage = 'Ready. Click Start Scan to analyze this view.';
+        }
+        refreshViewContext();
+      }, 1200);
     }
   );
   const viewBanner = el(
@@ -1776,6 +1779,7 @@
 
   async function startScan() {
     if (isScanning()) return;
+    win.clearTimeout(navRefreshTimer);
 
     const viewInfo = parseQueryFromHash(win.location.hash);
     state.scannedBaseQuery = viewInfo.baseQuery;
