@@ -231,127 +231,60 @@
     return str;
   }
 
-  function formatSendersCsv(senders) {
-    const headers = [
-      'Rank',
-      'Email',
-      'Display Name',
-      'Domain',
-      'Unread Threads',
-      '% of Scanned',
-      'Sample Subject',
-      'Gmail Search Query',
-      'Gmail URL',
-    ];
+  function formatCsv(headers, items, toRow) {
     const lines = [headers.map(escapeCsvCell).join(',')];
-    for (const s of senders) {
-      lines.push(
-        [
-          s.rank,
-          s.email,
-          s.name,
-          s.domain,
-          s.threadCount,
-          s.pct.toFixed(2) + '%',
-          s.sampleSubjects[0] || '',
-          s.query,
-          s.url,
-        ]
-          .map(escapeCsvCell)
-          .join(',')
-      );
+    for (const item of items) {
+      lines.push(toRow(item).map(escapeCsvCell).join(','));
     }
     return '\uFEFF' + lines.join('\r\n');
+  }
+
+  function formatSendersCsv(senders) {
+    return formatCsv(
+      ['Rank', 'Email', 'Display Name', 'Domain', 'Unread Threads', '% of Scanned', 'Sample Subject', 'Gmail Search Query', 'Gmail URL'],
+      senders,
+      (s) => [s.rank, s.email, s.name, s.domain, s.threadCount, s.pct.toFixed(2) + '%', s.sampleSubjects[0] || '', s.query, s.url]
+    );
   }
 
   function formatDomainsCsv(domains) {
-    const headers = [
-      'Rank',
-      'Domain',
-      'Unread Threads',
-      '% of Scanned',
-      'Unique Senders',
-      'Top Sender Addresses',
-      'Gmail Search Query',
-      'Gmail URL',
-    ];
-    const lines = [headers.map(escapeCsvCell).join(',')];
-    for (const d of domains) {
-      lines.push(
-        [
-          d.rank,
-          d.domain,
-          d.threadCount,
-          d.pct.toFixed(2) + '%',
-          d.uniqueSenderCount,
-          d.topSenders.slice(0, 5).join('; '),
-          d.query,
-          d.url,
-        ]
-          .map(escapeCsvCell)
-          .join(',')
-      );
-    }
-    return '\uFEFF' + lines.join('\r\n');
+    return formatCsv(
+      ['Rank', 'Domain', 'Unread Threads', '% of Scanned', 'Unique Senders', 'Top Sender Addresses', 'Gmail Search Query', 'Gmail URL'],
+      domains,
+      (d) => [d.rank, d.domain, d.threadCount, d.pct.toFixed(2) + '%', d.uniqueSenderCount, d.topSenders.slice(0, 5).join('; '), d.query, d.url]
+    );
   }
 
   function formatSubjectsCsv(subjects) {
-    const headers = [
-      'Rank',
-      'Subject',
-      'Unread Threads',
-      '% of Scanned',
-      'Unique Senders',
-      'Top Sender Addresses',
-      'Gmail Search Query',
-      'Gmail URL',
-    ];
-    const lines = [headers.map(escapeCsvCell).join(',')];
-    for (const s of subjects) {
-      lines.push(
-        [
-          s.rank,
-          s.subject,
-          s.threadCount,
-          s.pct.toFixed(2) + '%',
-          s.uniqueSenderCount,
-          s.topSenders.slice(0, 5).join('; '),
-          s.query,
-          s.url,
-        ]
-          .map(escapeCsvCell)
-          .join(',')
-      );
-    }
-    return '\uFEFF' + lines.join('\r\n');
+    return formatCsv(
+      ['Rank', 'Subject', 'Unread Threads', '% of Scanned', 'Unique Senders', 'Top Sender Addresses', 'Gmail Search Query', 'Gmail URL'],
+      subjects,
+      (s) => [s.rank, s.subject, s.threadCount, s.pct.toFixed(2) + '%', s.uniqueSenderCount, s.topSenders.slice(0, 5).join('; '), s.query, s.url]
+    );
   }
 
+  const TSV_SPECS = {
+    senders: {
+      headers: ['Rank', 'Email', 'Display Name', 'Domain', 'Threads', '%', 'Gmail Query', 'Gmail URL'],
+      toRow: (s) => [s.rank, s.email, s.name, s.domain, s.threadCount, s.pct.toFixed(2) + '%', s.query, s.url],
+    },
+    domains: {
+      headers: ['Rank', 'Domain', 'Threads', '%', 'Unique Senders', 'Gmail Query', 'Gmail URL'],
+      toRow: (d) => [d.rank, d.domain, d.threadCount, d.pct.toFixed(2) + '%', d.uniqueSenderCount, d.query, d.url],
+    },
+    subjects: {
+      headers: ['Rank', 'Subject', 'Threads', '%', 'Unique Senders', 'Gmail Query', 'Gmail URL'],
+      toRow: (s) => [s.rank, s.subject, s.threadCount, s.pct.toFixed(2) + '%', s.uniqueSenderCount, s.query, s.url],
+    },
+  };
+
   function formatTsv(rows, mode) {
-    if (mode === 'domains') {
-      const header = ['Rank', 'Domain', 'Threads', '%', 'Unique Senders', 'Gmail Query', 'Gmail URL'].join('\t');
-      const body = rows.map((d) =>
-        [d.rank, d.domain, d.threadCount, d.pct.toFixed(2) + '%', d.uniqueSenderCount, d.query, d.url]
-          .map((v) => String(v ?? '').replace(/[\t\r\n]+/g, ' '))
-          .join('\t')
-      );
-      return [header, ...body].join('\n');
-    }
-    if (mode === 'subjects') {
-      const header = ['Rank', 'Subject', 'Threads', '%', 'Unique Senders', 'Gmail Query', 'Gmail URL'].join('\t');
-      const body = rows.map((s) =>
-        [s.rank, s.subject, s.threadCount, s.pct.toFixed(2) + '%', s.uniqueSenderCount, s.query, s.url]
-          .map((v) => String(v ?? '').replace(/[\t\r\n]+/g, ' '))
-          .join('\t')
-      );
-      return [header, ...body].join('\n');
-    }
-    const header = ['Rank', 'Email', 'Display Name', 'Domain', 'Threads', '%', 'Gmail Query', 'Gmail URL'].join('\t');
-    const body = rows.map((s) =>
-      [s.rank, s.email, s.name, s.domain, s.threadCount, s.pct.toFixed(2) + '%', s.query, s.url]
-        .map((v) => String(v ?? '').replace(/[\t\r\n]+/g, ' '))
-        .join('\t')
-    );
-    return [header, ...body].join('\n');
+    const spec = TSV_SPECS[mode] || TSV_SPECS.senders;
+    const sanitize = (v) => String(v ?? '').replace(/[\t\r\n]+/g, ' ');
+    return [
+      spec.headers.join('\t'),
+      ...rows.map((r) => spec.toRow(r).map(sanitize).join('\t')),
+    ].join('\n');
   }
 
   function escapeHtml(str) {
@@ -367,114 +300,75 @@
     const senders = summary.senders.slice(0, topN);
     const domains = summary.domains.slice(0, topN);
     const subjects = (summary.subjects || []).slice(0, topN);
-    const senderRows = senders
-      .map(
-        (s) => `
-      <tr>
-        <td><input type="checkbox" aria-label="Mark done"></td>
-        <td class="num">${s.rank}</td>
-        <td>
-          <div class="primary">${escapeHtml(s.name || s.email)}</div>
-          <div class="sub">${escapeHtml(s.email)}</div>
-          ${s.sampleSubjects[0] ? `<div class="subj">${escapeHtml(s.sampleSubjects[0])}</div>` : ''}
-        </td>
-        <td class="num"><strong>${s.threadCount}</strong></td>
-        <td class="num">${s.pct.toFixed(1)}%</td>
-        <td><a class="btn" href="${escapeHtml(s.url)}" target="_blank" rel="noopener">Open in Gmail</a></td>
-      </tr>`
-      )
-      .join('');
 
-    const domainRows = domains
-      .map(
-        (d) => `
-      <tr>
-        <td><input type="checkbox" aria-label="Mark done"></td>
-        <td class="num">${d.rank}</td>
-        <td>
-          <div class="primary">${escapeHtml(d.domain)}</div>
-          <div class="sub">${d.uniqueSenderCount} sender(s): ${escapeHtml(d.topSenders.slice(0, 3).join(', '))}</div>
-        </td>
-        <td class="num"><strong>${d.threadCount}</strong></td>
-        <td class="num">${d.pct.toFixed(1)}%</td>
-        <td><a class="btn" href="${escapeHtml(d.url)}" target="_blank" rel="noopener">Open in Gmail</a></td>
-      </tr>`
-      )
-      .join('');
+    const renderCard = (plural, colName, items, renderDetail) => {
+      const rows = items
+        .map(
+          (item) =>
+            '<tr><td><input type="checkbox" aria-label="Mark done"></td>' +
+            `<td class="num">${item.rank}</td><td>${renderDetail(item)}</td>` +
+            `<td class="num"><strong>${item.threadCount}</strong></td>` +
+            `<td class="num">${item.pct.toFixed(1)}%</td>` +
+            `<td><a class="btn" href="${escapeHtml(item.url)}" target="_blank" rel="noopener">Open in Gmail</a></td></tr>`
+        )
+        .join('');
+      return (
+        `<div class="card"><h2>Top ${items.length} ${plural}</h2><table>` +
+        `<thead><tr><th></th><th class="num">#</th><th>${colName}</th><th class="num">Threads</th><th class="num">%</th><th>Action</th></tr></thead>` +
+        `<tbody>${rows}</tbody></table></div>`
+      );
+    };
 
-    const subjectRows = subjects
-      .map(
-        (s) => `
-      <tr>
-        <td><input type="checkbox" aria-label="Mark done"></td>
-        <td class="num">${s.rank}</td>
-        <td>
-          <div class="primary">${escapeHtml(s.subject)}</div>
-          <div class="sub">${s.uniqueSenderCount} sender(s): ${escapeHtml(s.topSenders.slice(0, 3).join(', '))}</div>
-        </td>
-        <td class="num"><strong>${s.threadCount}</strong></td>
-        <td class="num">${s.pct.toFixed(1)}%</td>
-        <td><a class="btn" href="${escapeHtml(s.url)}" target="_blank" rel="noopener">Open in Gmail</a></td>
-      </tr>`
-      )
-      .join('');
+    const sendersCard = renderCard(
+      'Senders',
+      'Sender',
+      senders,
+      (s) =>
+        `<div class="primary">${escapeHtml(s.name || s.email)}</div>` +
+        `<div class="sub">${escapeHtml(s.email)}</div>` +
+        (s.sampleSubjects[0] ? `<div class="subj">${escapeHtml(s.sampleSubjects[0])}</div>` : '')
+    );
+    const domainsCard = renderCard(
+      'Domains',
+      'Domain',
+      domains,
+      (d) =>
+        `<div class="primary">${escapeHtml(d.domain)}</div>` +
+        `<div class="sub">${d.uniqueSenderCount} sender(s): ${escapeHtml(d.topSenders.slice(0, 3).join(', '))}</div>`
+    );
+    const subjectsCard = renderCard(
+      'Subjects',
+      'Subject',
+      subjects,
+      (s) =>
+        `<div class="primary">${escapeHtml(s.subject)}</div>` +
+        `<div class="sub">${s.uniqueSenderCount} sender(s): ${escapeHtml(s.topSenders.slice(0, 3).join(', '))}</div>`
+    );
 
-    return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<title>Gmail Top N Report (${escapeHtml(summary.baseQuery)})</title>
-<style>
-  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; max-width: 1080px; margin: 28px auto; padding: 0 20px; color: #1f2937; background: #f8fafc; }
-  h1 { margin: 0 0 6px; font-size: 24px; }
-  .meta { color: #4b5563; font-size: 13px; margin-bottom: 20px; }
-  .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 18px; margin-bottom: 24px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
-  h2 { margin: 0 0 12px; font-size: 18px; }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
-  th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: #64748b; background: #f8fafc; }
-  td.num, th.num { text-align: right; white-space: nowrap; }
-  .primary { font-weight: 600; color: #111827; }
-  .sub { color: #6b7280; font-size: 12px; }
-  .subj { color: #9ca3af; font-size: 11px; margin-top: 2px; max-width: 460px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .btn { display: inline-block; padding: 5px 10px; background: #1a73e8; color: #fff; text-decoration: none; border-radius: 6px; font-size: 12px; font-weight: 500; white-space: nowrap; }
-  .btn:hover { background: #1557b0; }
-  tr:has(input:checked) td { opacity: 0.45; text-decoration: line-through; }
-</style>
-</head>
-<body>
-  <h1>Gmail Top N Report</h1>
-  <div class="meta">
-    Query: <code>${escapeHtml(summary.baseQuery)}</code> &middot;
-    Scanned <strong>${summary.totalThreads}</strong> unique threads across <strong>${summary.pagesScanned}</strong> page(s) &middot;
-    Unique senders: <strong>${summary.senders.length}</strong> &middot;
-    Unique domains: <strong>${summary.domains.length}</strong> &middot;
-    Unique subjects: <strong>${(summary.subjects || []).length}</strong> &middot;
-    Generated: ${escapeHtml(summary.generatedAt)}
-  </div>
-  <div class="card">
-    <h2>Top ${senders.length} Senders</h2>
-    <table>
-      <thead><tr><th></th><th class="num">#</th><th>Sender</th><th class="num">Threads</th><th class="num">%</th><th>Action</th></tr></thead>
-      <tbody>${senderRows}</tbody>
-    </table>
-  </div>
-  <div class="card">
-    <h2>Top ${domains.length} Domains</h2>
-    <table>
-      <thead><tr><th></th><th class="num">#</th><th>Domain</th><th class="num">Threads</th><th class="num">%</th><th>Action</th></tr></thead>
-      <tbody>${domainRows}</tbody>
-    </table>
-  </div>
-  <div class="card">
-    <h2>Top ${subjects.length} Subjects</h2>
-    <table>
-      <thead><tr><th></th><th class="num">#</th><th>Subject</th><th class="num">Threads</th><th class="num">%</th><th>Action</th></tr></thead>
-      <tbody>${subjectRows}</tbody>
-    </table>
-  </div>
-</body>
-</html>`;
+    const reportCss =
+      'body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;max-width:1080px;margin:28px auto;padding:0 20px;color:#1f2937;background:#f8fafc}' +
+      'h1{margin:0 0 6px;font-size:24px}.meta{color:#4b5563;font-size:13px;margin-bottom:20px}' +
+      '.card{background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:18px;margin-bottom:24px;box-shadow:0 1px 2px rgba(0,0,0,.04)}' +
+      'h2{margin:0 0 12px;font-size:18px}table{width:100%;border-collapse:collapse;font-size:13px}' +
+      'th,td{text-align:left;padding:9px 10px;border-bottom:1px solid #f1f5f9;vertical-align:top}' +
+      'th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#64748b;background:#f8fafc}' +
+      'td.num,th.num{text-align:right;white-space:nowrap}.primary{font-weight:600;color:#111827}.sub{color:#6b7280;font-size:12px}' +
+      '.subj{color:#9ca3af;font-size:11px;margin-top:2px;max-width:460px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+      '.btn{display:inline-block;padding:5px 10px;background:#1a73e8;color:#fff;text-decoration:none;border-radius:6px;font-size:12px;font-weight:500;white-space:nowrap}' +
+      '.btn:hover{background:#1557b0}tr:has(input:checked) td{opacity:.45;text-decoration:line-through}';
+
+    return (
+      '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
+      `<title>Gmail Top N Report (${escapeHtml(summary.baseQuery)})</title>` +
+      `<style>${reportCss}</style></head><body><h1>Gmail Top N Report</h1>` +
+      `<div class="meta">Query: <code>${escapeHtml(summary.baseQuery)}</code> &middot; ` +
+      `Scanned <strong>${summary.totalThreads}</strong> unique threads across <strong>${summary.pagesScanned}</strong> page(s) &middot; ` +
+      `Unique senders: <strong>${summary.senders.length}</strong> &middot; ` +
+      `Unique domains: <strong>${summary.domains.length}</strong> &middot; ` +
+      `Unique subjects: <strong>${(summary.subjects || []).length}</strong> &middot; ` +
+      `Generated: ${escapeHtml(summary.generatedAt)}</div>` +
+      `${sendersCard}${domainsCard}${subjectsCard}</body></html>`
+    );
   }
 
   // ---------------------------------------------------------------------------
