@@ -80,7 +80,7 @@ function makeEl({
     classList: {
       contains: (cls) => classes.includes(cls),
     },
-    getAttribute: (name) => (Object.prototype.hasOwnProperty.call(attrs, name) ? attrs[name] : null),
+    getAttribute: (name) => (Object.hasOwn(attrs, name) ? attrs[name] : null),
     getBoundingClientRect: () =>
       visible ? { width: 100, height: 24 } : { width: 0, height: 0 },
     contains: (other) => {

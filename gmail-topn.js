@@ -159,7 +159,7 @@
       return makeResult(decoded || DEFAULT_UNREAD_QUERY, isDefaultView);
     }
 
-    if (Object.prototype.hasOwnProperty.call(VIEW_QUERIES, lower)) {
+    if (Object.hasOwn(VIEW_QUERIES, lower)) {
       return makeResult(VIEW_QUERIES[lower]);
     }
     if (lower.startsWith('category/')) {
