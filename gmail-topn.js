@@ -1814,7 +1814,7 @@
 
   // Expose convenient console handle
   win.__gmailTopN = {
-    version: '1.1.0',
+    version: '2.0.0',
     show: () => {
       setMinimized(false);
       refreshViewContext();
@@ -1825,9 +1825,13 @@
     pause: togglePause,
     stop: stopScan,
     getSummary,
-    getTopSenders: (n) => getSummary().senders.slice(0, n || state.topN),
-    getTopDomains: (n) => getSummary().domains.slice(0, n || state.topN),
-    getTopSubjects: (n) => getSummary().subjects.slice(0, n || state.topN),
+    // getTop('domains', 25); defaults to the panel's active tab and Top N setting
+    getTop: (view = state.activeTab, n = state.topN) => {
+      if (!Object.hasOwn(TAB_CONFIG, view)) {
+        throw new Error(`[Gmail Top N] view must be one of: ${Object.keys(TAB_CONFIG).join(', ')}`);
+      }
+      return getSummary()[view].slice(0, n);
+    },
   };
 
   console.info(

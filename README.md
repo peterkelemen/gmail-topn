@@ -83,9 +83,9 @@ All exports are generated locally in your browser:
 
 You can also interact from the DevTools Console via `window.__gmailTopN`:
 ```js
-__gmailTopN.getTopSenders(25)
-__gmailTopN.getTopDomains(25)
-__gmailTopN.getTopSubjects(25)
+__gmailTopN.getTop('senders', 25)   // also 'domains' or 'subjects'
+__gmailTopN.getTop()                // the panel's active tab and Top N setting
+__gmailTopN.getSummary()            // everything: senders, domains, subjects, and scan metadata
 __gmailTopN.show()
 ```
 
