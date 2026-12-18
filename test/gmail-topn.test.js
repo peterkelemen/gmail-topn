@@ -12,6 +12,49 @@ const bookmarklet = require('../bookmarklet.js');
 // -----------------------------------------------------------------------------
 // Minimal Mock DOM helper for testing Gmail DOM traversal without external deps
 // -----------------------------------------------------------------------------
+function matchesCompound(node, compound) {
+  let rest = compound;
+  const tagMatch = rest.match(/^[a-zA-Z][a-zA-Z0-9-]*/);
+  if (tagMatch) {
+    if (node.tagName !== tagMatch[0].toUpperCase()) return false;
+    rest = rest.slice(tagMatch[0].length);
+  }
+  const tokenRx = /\.([a-zA-Z0-9_-]+)|\[([a-zA-Z0-9_-]+)(?:(\*?=)"([^"]*)")?\]/g;
+  let consumed = 0;
+  let m;
+  while ((m = tokenRx.exec(rest)) !== null) {
+    if (m.index !== consumed) return false;
+    consumed = tokenRx.lastIndex;
+    if (m[1]) {
+      if (!node.classList.contains(m[1])) return false;
+    } else {
+      const val = node.getAttribute(m[2]);
+      if (m[3] === '=') {
+        if (val !== m[4]) return false;
+      } else if (m[3] === '*=') {
+        if (!val || !val.includes(m[4])) return false;
+      } else if (!val) {
+        return false;
+      }
+    }
+  }
+  return consumed === rest.length && compound.length > 0;
+}
+
+function matchesSelector(node, sel) {
+  const parts = sel.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0 || !matchesCompound(node, parts[parts.length - 1])) return false;
+  let cur = node.parentElement;
+  for (let i = parts.length - 2; i >= 0; i--) {
+    while (cur && !matchesCompound(cur, parts[i])) {
+      cur = cur.parentElement;
+    }
+    if (!cur) return false;
+    cur = cur.parentElement;
+  }
+  return true;
+}
+
 function makeEl({
   tag = 'div',
   attrs = {},
@@ -44,44 +87,12 @@ function makeEl({
       }
       return false;
     },
-    matchesSimple(sel) {
-      const s = sel.trim();
-      if (s === '[role="main"]') return attrs.role === 'main';
-      if (s === 'tr.zA') return el.tagName === 'TR' && classes.includes('zA');
-      if (s === 'tr[role="row"]') return el.tagName === 'TR' && attrs.role === 'row';
-      if (s === 'tbody tr' || s === 'table[role="grid"] tbody tr') return el.tagName === 'TR';
-      if (s === 'span[email]') return el.tagName === 'SPAN' && Boolean(attrs.email);
-      if (s === '[data-hovercard-id*="@"]')
-        return Boolean(attrs['data-hovercard-id'] && attrs['data-hovercard-id'].includes('@'));
-      if (s === 'span.bog') return el.tagName === 'SPAN' && classes.includes('bog');
-      if (s === 'span.bqe') return el.tagName === 'SPAN' && classes.includes('bqe');
-      if (s === '[data-legacy-thread-id]') return Boolean(attrs['data-legacy-thread-id']);
-      if (s === '[data-thread-id]') return Boolean(attrs['data-thread-id']);
-      if (s === 'td.xW span[title]') return el.tagName === 'SPAN' && Boolean(attrs.title);
-      if (s === 'td.xW') return el.tagName === 'TD' && classes.includes('xW');
-      if (s === '.Dj') return classes.includes('Dj');
-      if (s === '[role="button"][aria-label="Older"]')
-        return attrs.role === 'button' && attrs['aria-label'] === 'Older';
-      if (s === '[role="button"][data-tooltip="Older"]')
-        return attrs.role === 'button' && attrs['data-tooltip'] === 'Older';
-      if (s === 'button[aria-label="Older"]')
-        return el.tagName === 'BUTTON' && attrs['aria-label'] === 'Older';
-      if (s === '[role="button"]') return attrs.role === 'button';
-      if (s === 'button') return el.tagName === 'BUTTON';
-      if (s === 'a[aria-label*="@"]')
-        return el.tagName === 'A' && Boolean(attrs['aria-label'] && attrs['aria-label'].includes('@'));
-      if (s === 'button[aria-label*="@"]')
-        return el.tagName === 'BUTTON' && Boolean(attrs['aria-label'] && attrs['aria-label'].includes('@'));
-      if (s === '.v1') return classes.includes('v1');
-      if (s === '[role="alert"]') return attrs.role === 'alert';
-      return false;
-    },
     querySelectorAll(selectorList) {
       const selectors = selectorList.split(',').map((s) => s.trim());
       const out = [];
       const walk = (node) => {
         for (const child of node.children) {
-          if (selectors.some((sel) => child.matchesSimple(sel))) {
+          if (selectors.some((sel) => matchesSelector(child, sel))) {
             out.push(child);
           }
           walk(child);
