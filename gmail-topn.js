@@ -779,7 +779,7 @@
     doc.body.appendChild(a);
     a.click();
     win.setTimeout(() => {
-      if (a.parentNode) a.parentNode.removeChild(a);
+      a.remove();
       URL.revokeObjectURL(url);
     }, 1000);
   }
