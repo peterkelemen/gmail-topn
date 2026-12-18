@@ -527,6 +527,13 @@
     return Array.from(parent.querySelectorAll(selector)).filter((el) => isElementVisible(el, win));
   }
 
+  // Like visibleAll, but falls back to every match when none is visible
+  function preferVisible(parent, selector, win) {
+    const all = Array.from(parent.querySelectorAll(selector));
+    const visible = all.filter((el) => isElementVisible(el, win));
+    return visible.length > 0 ? visible : all;
+  }
+
   function findActiveMainContainer(doc, win) {
     const mains = Array.from(doc.querySelectorAll('[role="main"]'));
     const visibleMains = mains.filter((m) => isElementVisible(m, win));
@@ -566,11 +573,7 @@
 
   function extractThreadFromRow(row, ownEmail, win) {
     // Gather sender elements (Gmail often renders a duplicate responsive cell per row)
-    const allSenderEls = Array.from(
-      row.querySelectorAll('span[email], [data-hovercard-id*="@"]')
-    );
-    const visibleSenderEls = allSenderEls.filter((el) => isElementVisible(el, win));
-    const senderEls = visibleSenderEls.length > 0 ? visibleSenderEls : allSenderEls;
+    const senderEls = preferVisible(row, 'span[email], [data-hovercard-id*="@"]', win);
 
     const senderMap = new Map();
     for (const el of senderEls) {
@@ -602,11 +605,8 @@
     }
 
     // Subject extraction (prefer visible subject span)
-    const bogEls = Array.from(row.querySelectorAll('span.bog'));
-    const visibleBog = bogEls.find((el) => isElementVisible(el, win));
     const subjectEl =
-      visibleBog ||
-      bogEls[0] ||
+      preferVisible(row, 'span.bog', win)[0] ||
       row.querySelector('span.bqe') ||
       row.querySelector('[data-legacy-thread-id]') ||
       row.querySelector('[data-thread-id]');
