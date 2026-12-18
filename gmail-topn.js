@@ -216,12 +216,13 @@
     return base + buildGmailSearchHash(query);
   }
 
+  // Neutralize spreadsheet formula injection when opened or pasted in Excel/Sheets
+  function neutralizeFormula(str) {
+    return /^[=+\-@\t\r]/.test(str) ? "'" + str : str;
+  }
+
   function escapeCsvCell(value) {
-    let str = String(value ?? '');
-    // Neutralize spreadsheet formula injection when opened in Excel/Sheets
-    if (/^[=+\-@\t\r]/.test(str)) {
-      str = "'" + str;
-    }
+    const str = neutralizeFormula(String(value ?? ''));
     if (/[",\r\n]/.test(str)) {
       return '"' + str.replace(/"/g, '""') + '"';
     }
@@ -324,7 +325,7 @@
   }
 
   function formatTsv(rows, view) {
-    const sanitize = (v) => String(v ?? '').replace(/[\t\r\n]+/g, ' ');
+    const sanitize = (v) => neutralizeFormula(String(v ?? '')).replace(/[\t\r\n]+/g, ' ');
     return formatDelimited(rows, view, '\t', sanitize).join('\n');
   }
 

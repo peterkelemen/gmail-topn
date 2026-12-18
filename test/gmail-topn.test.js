@@ -576,12 +576,30 @@ describe('Aggregation, deduplication & exports', () => {
     assert.equal(emptySubj.query, 'in:inbox is:unread');
   });
 
-  it('escapes CSV cells and HTML entities safely and neutralizes formula injection', () => {
+  it('escapes CSV cells, TSV cells, and HTML entities safely and neutralizes formula injection', () => {
     assert.equal(gts.escapeCsvCell('Hello, "World"'), '"Hello, ""World"""');
     assert.equal(gts.escapeCsvCell('=HYPERLINK("http://evil")'), '"\'=HYPERLINK(""http://evil"")"');
     assert.equal(gts.escapeCsvCell('+123'), "'+123");
     assert.equal(gts.escapeHtml(`<a href="x">'&'</a>`), '&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;');
     assert.equal(gts.escapeHtml(null), '');
+
+    const formulaTsv = gts.formatTsv(
+      [
+        {
+          rank: 1,
+          subject: '=SUM(A1:A2)',
+          threadCount: 1,
+          pct: 100,
+          uniqueSenderCount: 1,
+          topSenders: ['+evil@example.com'],
+          query: 'in:inbox is:unread',
+          url: 'https://mail.google.com/mail/u/0/#search/in%3Ainbox',
+        },
+      ],
+      'subjects'
+    );
+    assert.ok(formulaTsv.includes("\t'=SUM(A1:A2)\t"));
+    assert.ok(formulaTsv.includes("\t'+evil@example.com\t"));
   });
 
   it('generates valid CSV, TSV, and HTML reports including Top Subjects', () => {
