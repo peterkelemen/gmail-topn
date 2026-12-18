@@ -1657,7 +1657,7 @@
     let retriedClick = false;
 
     while (Date.now() - start < maxWaitMs) {
-      if (state.stopped) return { changed: false, reason: 'stopped' };
+      if (state.stopped) return 'stopped';
 
       await sleep(180);
 
@@ -1674,7 +1674,7 @@
           currentFp &&
           (currentFp !== prevFingerprint || (prevRangeText && currentRangeText && currentRangeText !== prevRangeText))
         ) {
-          return { changed: true, reason: 'ok' };
+          return 'ok';
         }
       }
 
@@ -1690,7 +1690,7 @@
       }
     }
 
-    return { changed: false, reason: 'timeout' };
+    return 'timeout';
   }
 
   function togglePause() {
@@ -1772,10 +1772,10 @@
           older.button
         );
 
-        if (waitRes.reason === 'stopped') {
+        if (waitRes === 'stopped') {
           break;
         }
-        if (!waitRes.changed) {
+        if (waitRes !== 'ok') {
           state.statusMessage = `Stopped waiting for next page (reached end or Gmail stalled). Kept all ${threadCountText()} scanned threads.`;
           break;
         }
