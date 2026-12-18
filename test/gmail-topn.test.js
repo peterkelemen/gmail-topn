@@ -75,10 +75,16 @@ function makeEl({
   visible = true,
   children = [],
 } = {}) {
+  const attrMap = { ...attrs };
+  const listeners = {};
   const el = {
     tagName: tag.toUpperCase(),
     textContent: text,
+    value: '',
+    title: '',
     disabled: false,
+    checked: false,
+    style: {},
     // Read by mockWin.getComputedStyle
     computedStyle: {
       display: visible ? 'block' : 'none',
@@ -92,7 +98,46 @@ function makeEl({
     classList: {
       contains: (cls) => classes.includes(cls),
     },
-    getAttribute: (name) => (Object.hasOwn(attrs, name) ? attrs[name] : null),
+    getAttribute: (name) => (Object.hasOwn(attrMap, name) ? attrMap[name] : null),
+    setAttribute: (name, val) => {
+      attrMap[name] = String(val);
+      if (name === 'value') el.value = String(val);
+      if (name === 'title') el.title = String(val);
+    },
+    addEventListener: (type, fn) => {
+      (listeners[type] ||= []).push(fn);
+    },
+    removeEventListener: (type, fn) => {
+      if (listeners[type]) listeners[type] = listeners[type].filter((f) => f !== fn);
+    },
+    dispatchEvent: (ev) => {
+      for (const fn of listeners[ev.type] || []) fn(ev);
+    },
+    click: (extra = {}) => {
+      el.dispatchEvent({ type: 'click', target: el, preventDefault() {}, stopPropagation() {}, ...extra });
+    },
+    append(...nodes) {
+      for (const n of nodes) {
+        if (n && typeof n === 'object') {
+          n.parentElement = el;
+          el.children.push(n);
+        }
+      }
+    },
+    appendChild(child) {
+      el.append(child);
+      return child;
+    },
+    replaceChildren(...nodes) {
+      el.children = [];
+      el.append(...nodes);
+    },
+    remove() {
+      if (el.parentElement) {
+        el.parentElement.children = el.parentElement.children.filter((c) => c !== el);
+        el.parentElement = null;
+      }
+    },
     getBoundingClientRect: () =>
       visible ? { width: 100, height: 24 } : { width: 0, height: 0 },
     contains: (other) => {
@@ -133,7 +178,9 @@ function makeEl({
 function makeDoc({ title = 'Gmail', children = [] } = {}) {
   const doc = makeEl({ children });
   doc.title = title;
+  doc.body = makeEl({ tag: 'body' });
   doc.documentElement = makeEl({ tag: 'html' });
+  doc.createElement = (tag) => makeEl({ tag });
   return doc;
 }
 
@@ -757,5 +804,127 @@ describe('Bookmarklet compactor & builder', () => {
     // Must parse as valid JavaScript with zero syntax errors
     assert.doesNotThrow(() => new vm.Script(decoded, { filename: 'gmail-topn.bookmarklet.js' }));
     assert.throws(() => bookmarklet.decodeBookmarkletUrl('https://example.com'), /javascript:/);
+  });
+});
+
+describe('Browser UI & scanner integration', () => {
+  function bootBookmarklet({ hostname = 'mail.google.com', hash = '#search/in%3Ainbox+is%3Aunread', rows = [] } = {}) {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'gmail-topn.js'), 'utf8');
+    const code = bookmarklet.decodeBookmarkletUrl(bookmarklet.buildBookmarkletUrl(src));
+
+    const main = makeEl({ attrs: { role: 'main' }, children: rows });
+    const doc = makeDoc({
+      title: 'Search results - me@gmail.com - Gmail',
+      children: [main],
+    });
+    const openedUrls = [];
+    const warnings = [];
+    const win = {
+      document: doc,
+      location: { origin: `https://${hostname}`, pathname: '/mail/u/0/', hash, hostname },
+      innerWidth: 1280,
+      innerHeight: 900,
+      addEventListener() {},
+      removeEventListener() {},
+      setTimeout: (fn, ms) => setTimeout(fn, ms).unref(),
+      clearTimeout,
+      getComputedStyle: (node) => node.computedStyle,
+      MouseEvent: FakeMouseEvent,
+      open: (url) => openedUrls.push(url),
+      navigator: { clipboard: { writeText: async () => {} } },
+      console: { info() {}, warn: (m) => warnings.push(m), error: console.error, table() {} },
+      URL,
+      Blob,
+    };
+    win.window = win;
+    win.self = win;
+    win.globalThis = win;
+
+    const run = () => vm.runInNewContext(code, win, { filename: 'gmail-topn.bookmarklet.js' });
+    run();
+    return { win, doc, openedUrls, warnings, run };
+  }
+
+  function findByText(root, text) {
+    if (root.textContent === text) return root;
+    for (const child of root.children || []) {
+      const hit = findByText(child, text);
+      if (hit) return hit;
+    }
+    return null;
+  }
+
+  it('refuses to mount outside mail.google.com', () => {
+    const { win, doc, warnings } = bootBookmarklet({ hostname: 'example.com' });
+    assert.equal(win.__gmailTopN, undefined);
+    assert.equal(doc.body.children.length, 0);
+    assert.equal(warnings.length, 1);
+  });
+
+  it('boots the built bookmarklet, scans a mock Gmail page, and drives panel controls', async () => {
+    const row1 = makeEl({
+      tag: 'tr',
+      classes: ['zA', 'zE'],
+      children: [
+        makeEl({ tag: 'span', attrs: { email: 'news@acme.com', name: 'Acme News' } }),
+        makeEl({ tag: 'span', classes: ['bog'], attrs: { 'data-legacy-thread-id': 't1' }, text: 'Weekly Update' }),
+      ],
+    });
+    const row2 = makeEl({
+      tag: 'tr',
+      classes: ['zA', 'zE'],
+      children: [
+        makeEl({ tag: 'span', attrs: { email: 'alerts@acme.com', name: 'Acme Alerts' } }),
+        makeEl({ tag: 'span', classes: ['bog'], attrs: { 'data-legacy-thread-id': 't2' }, text: 'Security Alert' }),
+      ],
+    });
+
+    const { win, doc, openedUrls, run } = bootBookmarklet({ rows: [row1, row2] });
+
+    assert.equal(win.__gmailTopN.version, '2.0.0');
+    assert.equal(doc.body.children.length, 2); // panel + pill
+    const [panel, pill] = doc.body.children;
+
+    // Re-running restores the existing panel instead of duplicating it
+    win.__gmailTopN.minimize();
+    assert.equal(panel.style.display, 'none');
+    assert.equal(pill.style.display, 'block');
+    run();
+    assert.equal(doc.body.children.length, 2);
+    assert.equal(panel.style.display, 'flex');
+
+    // Run a single-page scan and verify summary + console helpers
+    await win.__gmailTopN.start();
+    const summary = win.__gmailTopN.getSummary();
+    assert.equal(summary.totalThreads, 2);
+    assert.equal(summary.pagesScanned, 1);
+    assert.equal(summary.domains.length, 1);
+    assert.equal(summary.domains[0].domain, 'acme.com');
+    assert.equal(win.__gmailTopN.getTop('senders', 1).length, 1);
+    assert.equal(win.__gmailTopN.getTop('domains', 5)[0].threadCount, 2);
+    assert.equal(win.__gmailTopN.getTop('subjects', 5).length, 2);
+    assert.throws(() => win.__gmailTopN.getTop('bogus', 5), /senders, domains, subjects/);
+
+    // Switch tabs, filter, open a row (same-tab & new-tab), resize, and close
+    findByText(panel, 'Top Domains').click();
+    const openBtn = findByText(panel, 'Open');
+    assert.ok(openBtn);
+    openBtn.click();
+    assert.ok(win.location.hash.includes('from%3A%40acme.com'));
+    openBtn.click({ ctrlKey: true });
+    assert.equal(openedUrls.length, 1);
+
+    const searchInput = panel.querySelector('input[type="search"]');
+    searchInput.value = 'nomatch';
+    searchInput.dispatchEvent({ type: 'input', target: searchInput });
+    assert.ok(findByText(panel, 'No results match your filter.'));
+
+    win.__gmailTopN.setSize(600, 500);
+    assert.equal(panel.style.width, '600px');
+    assert.equal(panel.style.height, '500px');
+
+    findByText(panel, '✕').click();
+    assert.equal(panel.style.display, 'none');
+    assert.equal(pill.style.display, 'none');
   });
 });
