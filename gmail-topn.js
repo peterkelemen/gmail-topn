@@ -886,6 +886,14 @@
     background: '#f9fafb',
     flexShrink: '0',
   };
+  const FIXED_WIDGET_STYLE = {
+    position: 'fixed',
+    right: '20px',
+    bottom: '20px',
+    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+    fontSize: '13px',
+    zIndex: '2147483640',
+  };
 
   const initialSize = clampPanelSize(
     DEFAULT_PANEL_WIDTH,
@@ -897,9 +905,7 @@
   const panel = el('div', {
     id: PANEL_ID,
     style: {
-      position: 'fixed',
-      right: '20px',
-      bottom: '20px',
+      ...FIXED_WIDGET_STYLE,
       width: `${initialSize.width}px`,
       height: `${initialSize.height}px`,
       minWidth: `${MIN_PANEL_WIDTH}px`,
@@ -913,9 +919,6 @@
       border: `1px solid ${COLORS.border}`,
       borderRadius: '12px',
       boxShadow: '0 12px 32px rgba(0, 0, 0, 0.22)',
-      fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-      fontSize: '13px',
-      zIndex: '2147483640',
       overflow: 'hidden',
       boxSizing: 'border-box',
     },
@@ -1010,20 +1013,15 @@
     id: PILL_ID,
     type: 'button',
     style: {
-      position: 'fixed',
-      right: '20px',
-      bottom: '20px',
+      ...FIXED_WIDGET_STYLE,
       padding: '10px 16px',
       background: COLORS.blue,
       color: COLORS.white,
       border: 'none',
       borderRadius: '999px',
       boxShadow: '0 6px 18px rgba(26, 115, 232, 0.4)',
-      fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-      fontSize: '13px',
       fontWeight: '600',
       cursor: 'pointer',
-      zIndex: '2147483640',
       display: 'none',
     },
     text: 'Gmail Top N',
