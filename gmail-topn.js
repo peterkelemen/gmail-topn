@@ -121,6 +121,14 @@
     }
   }
 
+  const FOCUSED_QUERY = DEFAULT_UNREAD_QUERY + ' -category:promotions -category:social -category:forums';
+  const UNREAD_VIEWS = [
+    ['All unread inbox', DEFAULT_UNREAD_QUERY],
+    ['Focused unread', FOCUSED_QUERY],
+    ['Unread over 90 days', DEFAULT_UNREAD_QUERY + ' older_than:90d'],
+    ['Focused over 90 days', FOCUSED_QUERY + ' older_than:90d'],
+  ];
+
   const VIEW_QUERIES = {
     inbox: 'in:inbox',
     starred: 'is:starred',
@@ -693,6 +701,7 @@
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
       DEFAULT_UNREAD_QUERY,
+      UNREAD_VIEWS,
       normalizeEmail,
       extractDomain,
       sanitizeDisplayName,
@@ -807,7 +816,7 @@
     pagesScanned: 0,
     startedAt: 0,
     finishedAt: 0,
-    statusMessage: 'Ready. Go to Unread Inbox or scan your current Gmail view.',
+    statusMessage: 'Ready. Open an unread view or scan the current list.',
     scannedBaseQuery: parseQueryFromHash(win.location.hash).baseQuery,
     originAndPath: win.location.origin + win.location.pathname,
     ownEmail: detectOwnEmail(doc),
@@ -1118,21 +1127,24 @@
       minWidth: '0',
     },
   });
-  const goUnreadBtn = makeBtn(
-    'Go to Unread Inbox',
-    { primary: true, compact: true },
-    async () => {
-      win.location.hash = buildGmailSearchHash(DEFAULT_UNREAD_QUERY);
-      if (state.threads.size === 0) {
-        state.statusMessage = 'Navigating to in:inbox is:unread…';
-      } else {
-        showFeedback('Opened in:inbox is:unread');
-      }
+  const unreadViews = el('select', {
+    'aria-label': 'Open unread inbox search',
+    title: 'Focused excludes Promotions, Social and Forums. Choose a search, then start the scan.',
+    style: { maxWidth: '52%', fontSize: '12px', padding: '4px' },
+    onChange: (e) => {
+      const query = e.target.value;
+      e.target.value = '';
+      if (!query || state.scanning) return;
+      win.location.hash = buildGmailSearchHash(query);
+      state.statusMessage = state.threads.size
+        ? 'Previous results shown. Start a new scan when Gmail finishes loading.'
+        : 'Wait for Gmail to load the search, then start the scan.';
       renderStatus();
-      await sleep(1200);
-      refreshViewContext();
-    }
-  );
+    },
+  }, [
+    el('option', { value: '', text: 'Open unread view…', disabled: true, selected: true }),
+    ...UNREAD_VIEWS.map(([text, value]) => el('option', { text, value, title: value })),
+  ]);
   const viewBanner = el(
     'div',
     {
@@ -1146,7 +1158,7 @@
         flexShrink: '0',
       },
     },
-    [viewBannerText, goUnreadBtn]
+    [viewBannerText, unreadViews]
   );
 
   function makeNumberInput(opts) {
@@ -1422,7 +1434,6 @@
     const bannerText = `${info.isDefaultView ? 'Active' : 'Current'} view: ${info.baseQuery}`;
     viewBannerText.textContent = bannerText;
     viewBannerText.title = bannerText;
-    goUnreadBtn.style.display = info.isDefaultView ? 'none' : 'inline-block';
     renderStatus();
   }
 
@@ -1460,6 +1471,7 @@
     pauseBtn.style.display = state.scanning ? 'inline-block' : 'none';
     stopBtn.style.display = state.scanning ? 'inline-block' : 'none';
     pauseBtn.textContent = state.paused ? 'Resume' : 'Pause';
+    unreadViews.disabled = state.scanning;
     updatePill();
   }
 

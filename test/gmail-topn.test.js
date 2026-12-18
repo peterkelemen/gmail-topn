@@ -233,6 +233,21 @@ describe('Gmail hash & URL helpers', () => {
   });
 });
 
+describe('Unread inbox views', () => {
+  it('keeps focus and age constraints in follow-up searches', () => {
+    const queries = gts.UNREAD_VIEWS.map(([, query]) => query);
+    assert.equal(new Set(queries).size, 4);
+    for (const query of queries) {
+      const hash = gts.buildGmailSearchHash(query);
+      const { baseQuery } = gts.parseQueryFromHash(hash + '/p2');
+      assert.equal(baseQuery, query);
+      assert.ok(query.startsWith('in:inbox is:unread'));
+    }
+    assert.equal(gts.buildSenderQuery(queries[3], 'a@x.org', false),
+      'in:inbox is:unread -category:promotions -category:social -category:forums older_than:90d from:a@x.org');
+  });
+});
+
 describe('Gmail DOM extraction & resilience', () => {
   it('ignores hidden SPA views and reads only visible rows', () => {
     const hiddenMain = makeEl({
