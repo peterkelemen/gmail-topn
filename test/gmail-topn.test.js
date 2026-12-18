@@ -828,6 +828,64 @@ describe('Bookmarklet compactor & builder', () => {
     );
   });
 
+  it('mangleLocals safely shortens local bindings without breaking properties, shorthands, destructuring, or globals', () => {
+    const sample = [
+      '(function () {',
+      '  const longLocal = 40;',
+      '  const keptShorthand = 2;',
+      '  const [firstItem, secondItem] = [10, 20];',
+      '  const spreadSource = [firstItem, secondItem];',
+      '  const spreadCopy = [...spreadSource];',
+      '  function computeHelper(inputParam) {',
+      '    const { keptKey, nestedKey = 5 } = { keptKey: inputParam };',
+      '    const obj = {',
+      '      keptShorthand,',
+      '      [longLocal]: keptKey + nestedKey,',
+      '      methodName() { return this[longLocal]; },',
+      '    };',
+      '    return obj.methodName() + obj.keptShorthand;',
+      '  }',
+      '  function callOuterGlobal() { return externalGlobal + 1; }',
+      '  function shadowOuterGlobal() { const externalGlobal = 99; return externalGlobal; }',
+      '  const namedFnExpr = function innerRecursive(countDown) {',
+      '    return countDown <= 0 ? 0 : countDown + innerRecursive(countDown - 1);',
+      '  };',
+      '  resultOut.val = {',
+      '    computed: computeHelper(longLocal),',
+      '    spreadSum: spreadCopy[0] + spreadCopy[1],',
+      '    outerGlobal: callOuterGlobal(),',
+      '    shadowed: shadowOuterGlobal(),',
+      '    tri: namedFnExpr(3),',
+      '  };',
+      '})();',
+    ].join('\n');
+
+    const mangled = bookmarklet.mangleLocals(sample);
+    assert.ok(mangled.length < sample.length);
+    // Pure local bindings are shortened
+    assert.equal(mangled.includes('longLocal'), false);
+    assert.equal(mangled.includes('computeHelper'), false);
+    assert.equal(mangled.includes('spreadSource'), false);
+    assert.equal(mangled.includes('innerRecursive'), false);
+    // Shorthand props, destructured keys, method names, and shadowed outer globals stay intact
+    assert.ok(mangled.includes('keptShorthand'));
+    assert.ok(mangled.includes('keptKey'));
+    assert.ok(mangled.includes('nestedKey'));
+    assert.ok(mangled.includes('methodName'));
+    assert.ok(mangled.includes('externalGlobal'));
+
+    const ctx = vm.createContext({ externalGlobal: 7, resultOut: {} });
+    vm.runInContext(mangled, ctx);
+    assert.deepEqual(
+      { ...ctx.resultOut.val },
+      { computed: 47, spreadSum: 30, outerGlobal: 8, shadowed: 99, tri: 6 }
+    );
+
+    // Bails out safely when eval or with appears
+    const withEval = 'const keepMe = 1; eval("keepMe");';
+    assert.ok(bookmarklet.mangleLocals(withEval).includes('keepMe'));
+  });
+
   it('builds a valid, self-contained bookmarklet URI from gmail-topn.js under 64 KB', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', 'gmail-topn.js'), 'utf8');
     const url = bookmarklet.buildBookmarkletUrl(src);

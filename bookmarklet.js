@@ -438,10 +438,332 @@
     return out.trim();
   }
 
+  const RESERVED_IDENTIFIERS = new Set([
+    'break', 'case', 'catch', 'class', 'const', 'continue', 'debugger', 'default', 'delete',
+    'do', 'else', 'enum', 'export', 'extends', 'false', 'finally', 'for', 'function', 'if',
+    'import', 'in', 'instanceof', 'let', 'new', 'null', 'return', 'static', 'super', 'switch',
+    'this', 'throw', 'true', 'try', 'typeof', 'var', 'void', 'while', 'with', 'yield',
+    'async', 'await', 'of', 'as', 'from', 'get', 'set', 'arguments', 'eval', 'undefined',
+    'window', 'self', 'globalThis', 'document', 'location', 'navigator', 'console',
+    'module', 'exports', 'require', 'MouseEvent', 'Event', 'Blob', 'URL',
+    'Object', 'Array', 'Map', 'Set', 'Math', 'Date', 'Number', 'String', 'Boolean',
+    'RegExp', 'Promise', 'Error', 'SyntaxError', 'TypeError', 'JSON', 'Symbol', 'BigInt',
+    'encodeURIComponent', 'decodeURIComponent', 'parseInt', 'parseFloat', 'isNaN', 'isFinite',
+    'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval',
+  ]);
+
+  const SHORT_NAME_START = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_$';
+  const SHORT_NAME_PART = SHORT_NAME_START + '0123456789';
+
+  /**
+   * Builds a collision-free rename map for local identifiers verified by a 2-pass
+   * lexical-scope check. Conservatively excludes property names, object shorthands,
+   * destructured object keys, methods, globals, and any identifier with an unbound reference.
+   */
+  function buildLocalRenameMap(tokens) {
+    const nonWs = [];
+    for (let i = 0; i < tokens.length; i++) {
+      if (tokens[i].type !== 'ws') nonWs.push(i);
+    }
+
+    // Bail out on dynamic scope or ES module syntax
+    for (let k = 0; k < nonWs.length; k++) {
+      const t = tokens[nonWs[k]];
+      const prev = k > 0 ? tokens[nonWs[k - 1]] : null;
+      if (
+        t.type === 'ident' &&
+        !(prev && prev.type === 'punct' && prev.value === '.') &&
+        (t.value === 'eval' || t.value === 'with' || t.value === 'import' || t.value === 'export')
+      ) {
+        return null;
+      }
+    }
+
+    // Match opening/closing (), {}, []
+    const matchClose = new Map();
+    const pairStack = [];
+    for (let k = 0; k < nonWs.length; k++) {
+      const t = tokens[nonWs[k]];
+      if (t.type === 'punct' && (t.value === '(' || t.value === '{' || t.value === '[')) {
+        pairStack.push(k);
+      } else if (t.type === 'punct' && (t.value === ')' || t.value === '}' || t.value === ']')) {
+        if (pairStack.length > 0) matchClose.set(pairStack.pop(), k);
+      }
+    }
+
+    function collectSimpleBindings(openK, closeK) {
+      const names = [];
+      let depth = 0;
+      let expectBinding = true;
+      for (let k = openK + 1; k < closeK; k++) {
+        const t = tokens[nonWs[k]];
+        if (t.type === 'punct') {
+          if (t.value === '(' || t.value === '{' || t.value === '[') {
+            depth += 1;
+            expectBinding = false;
+          } else if (t.value === ')' || t.value === '}' || t.value === ']') {
+            depth -= 1;
+          } else if (depth === 0 && t.value === ',') {
+            expectBinding = true;
+          } else if (depth === 0 && t.value === '=') {
+            expectBinding = false;
+          }
+          continue;
+        }
+        if (depth === 0 && expectBinding && t.type === 'ident') {
+          names.push(t.value);
+          expectBinding = false;
+        }
+      }
+      return names;
+    }
+
+    const braceScopeId = new Map();
+    let nextScopeId = 1;
+    for (let k = 0; k < nonWs.length; k++) {
+      const t = tokens[nonWs[k]];
+      if (t.type === 'punct' && t.value === '{') {
+        braceScopeId.set(k, nextScopeId++);
+      }
+    }
+
+    // Attach header (...) of function / arrow / catch / for to their body's `{` scope
+    const parenHeaderScope = new Map();
+    const fnNameBodyScope = new Map();
+    for (let k = 0; k < nonWs.length; k++) {
+      const t = tokens[nonWs[k]];
+      if (t.type !== 'punct' || t.value !== '(') continue;
+      const closeK = matchClose.get(k);
+      if (closeK === undefined) continue;
+      const prev = k > 0 ? tokens[nonWs[k - 1]] : null;
+      const prev2 = k > 1 ? tokens[nonWs[k - 2]] : null;
+      const after = closeK + 1 < nonWs.length ? tokens[nonWs[closeK + 1]] : null;
+      const after2 = closeK + 2 < nonWs.length ? tokens[nonWs[closeK + 2]] : null;
+
+      if (after && after.type === 'punct' && after.value === '{') {
+        const sid = braceScopeId.get(closeK + 1);
+        if (
+          prev &&
+          prev.type === 'ident' &&
+          (prev.value === 'function' || prev.value === 'catch' || prev.value === 'for')
+        ) {
+          parenHeaderScope.set(k, { closeK, scopeId: sid, isFor: prev.value === 'for' });
+        } else if (prev && prev.type === 'ident' && prev2 && prev2.type === 'ident' && prev2.value === 'function') {
+          parenHeaderScope.set(k, { closeK, scopeId: sid, isFor: false });
+          fnNameBodyScope.set(k - 1, sid);
+        }
+      } else if (
+        after &&
+        after.type === 'punct' &&
+        after.value === '=>' &&
+        after2 &&
+        after2.type === 'punct' &&
+        after2.value === '{'
+      ) {
+        parenHeaderScope.set(k, { closeK, scopeId: braceScopeId.get(closeK + 2), isFor: false });
+      }
+    }
+
+    const allIdents = new Set();
+    const declScopes = new Map();
+    const forbidden = new Set(RESERVED_IDENTIFIERS);
+    const counts = new Map();
+
+    function addDecl(name, scopeId) {
+      let set = declScopes.get(name);
+      if (!set) {
+        set = new Set();
+        declScopes.set(name, set);
+      }
+      set.add(scopeId);
+    }
+
+    // Pass 1: collect declarations, forbidden positions, and usage counts
+    const scopeStack = [0];
+    const delimStack = [];
+    const parenEndScopes = new Map();
+    for (let k = 0; k < nonWs.length; k++) {
+      const tok = tokens[nonWs[k]];
+      const curScope = scopeStack[scopeStack.length - 1];
+
+      if (tok.type === 'punct') {
+        if (tok.value === '(') {
+          delimStack.push('(');
+          const hdr = parenHeaderScope.get(k);
+          if (hdr) {
+            scopeStack.push(hdr.scopeId);
+            parenEndScopes.set(hdr.closeK, true);
+            if (!hdr.isFor) {
+              for (const p of collectSimpleBindings(k, hdr.closeK)) {
+                addDecl(p, hdr.scopeId);
+              }
+            }
+          }
+        } else if (tok.value === ')') {
+          delimStack.pop();
+          if (parenEndScopes.get(k)) scopeStack.pop();
+        } else if (tok.value === '{') {
+          delimStack.push('{');
+          scopeStack.push(braceScopeId.get(k));
+        } else if (tok.value === '}') {
+          delimStack.pop();
+          if (scopeStack.length > 1) scopeStack.pop();
+        } else if (tok.value === '[') {
+          delimStack.push('[');
+          const prev = k > 0 ? tokens[nonWs[k - 1]] : null;
+          if (
+            prev &&
+            prev.type === 'ident' &&
+            (prev.value === 'const' || prev.value === 'let' || prev.value === 'var')
+          ) {
+            const closeK = matchClose.get(k);
+            if (closeK !== undefined) {
+              for (const p of collectSimpleBindings(k, closeK)) {
+                addDecl(p, curScope);
+              }
+            }
+          }
+        } else if (tok.value === ']') {
+          delimStack.pop();
+        }
+        continue;
+      }
+
+      if (tok.type !== 'ident') continue;
+
+      const name = tok.value;
+      allIdents.add(name);
+      counts.set(name, (counts.get(name) || 0) + 1);
+
+      const prev = k > 0 ? tokens[nonWs[k - 1]] : null;
+      const prev2 = k > 1 ? tokens[nonWs[k - 2]] : null;
+      const prev3 = k > 2 ? tokens[nonWs[k - 3]] : null;
+      const next = k + 1 < nonWs.length ? tokens[nonWs[k + 1]] : null;
+      const inBrace = delimStack[delimStack.length - 1] === '{';
+
+      if (prev && prev.type === 'ident') {
+        if (prev.value === 'const' || prev.value === 'let' || prev.value === 'var') {
+          addDecl(name, curScope);
+        } else if (prev.value === 'function') {
+          const beforeFn = prev2 && prev2.type === 'ident' && prev2.value === 'async' ? prev3 : prev2;
+          const isFnDecl =
+            !beforeFn || (beforeFn.type === 'punct' && ';{}'.includes(beforeFn.value));
+          const targetScope = isFnDecl ? curScope : fnNameBodyScope.get(k);
+          if (targetScope !== undefined) addDecl(name, targetScope);
+        }
+      }
+
+      // Exclude property accesses, keys/labels, shorthand/destructured object props, and methods
+      if (prev && prev.type === 'punct' && prev.value === '.') forbidden.add(name);
+      if (next && next.type === 'punct' && next.value === ':') forbidden.add(name);
+      if (inBrace && prev && prev.type === 'punct' && (prev.value === '{' || prev.value === ',')) {
+        if (next && next.type === 'punct' && (next.value === ',' || next.value === '}' || next.value === '=')) {
+          forbidden.add(name);
+        } else if (next && next.type === 'punct' && next.value === '(') {
+          const closeParen = matchClose.get(k + 1);
+          const afterParen =
+            closeParen !== undefined && closeParen + 1 < nonWs.length
+              ? tokens[nonWs[closeParen + 1]]
+              : null;
+          if (afterParen && afterParen.type === 'punct' && afterParen.value === '{') {
+            forbidden.add(name);
+          }
+        }
+      }
+      if (
+        inBrace &&
+        prev &&
+        prev.type === 'ident' &&
+        (prev.value === 'async' || prev.value === 'get' || prev.value === 'set') &&
+        next &&
+        next.type === 'punct' &&
+        next.value === '('
+      ) {
+        forbidden.add(name);
+      }
+    }
+
+    for (const name of declScopes.keys()) {
+      if (name in root) forbidden.add(name);
+    }
+
+    // Pass 2: verify every occurrence of every candidate is bound in an enclosing scope
+    scopeStack.length = 1;
+    scopeStack[0] = 0;
+    for (let k = 0; k < nonWs.length; k++) {
+      const tok = tokens[nonWs[k]];
+      if (tok.type === 'punct') {
+        if (tok.value === '(') {
+          const hdr = parenHeaderScope.get(k);
+          if (hdr) scopeStack.push(hdr.scopeId);
+        } else if (tok.value === ')') {
+          if (parenEndScopes.get(k)) scopeStack.pop();
+        } else if (tok.value === '{') {
+          scopeStack.push(braceScopeId.get(k));
+        } else if (tok.value === '}') {
+          if (scopeStack.length > 1) scopeStack.pop();
+        }
+        continue;
+      }
+      if (tok.type !== 'ident') continue;
+      const name = tok.value;
+      if (forbidden.has(name)) continue;
+      const scopes = declScopes.get(name);
+      // Named function expression's own name token sits just before its `(`; allow its body scope
+      const fnSelfScope = fnNameBodyScope.get(k);
+      const bound =
+        scopes &&
+        (scopeStack.some((id) => scopes.has(id)) || (fnSelfScope !== undefined && scopes.has(fnSelfScope)));
+      if (!bound) {
+        forbidden.add(name);
+      }
+    }
+
+    let poolIdx = 0;
+    const n1 = SHORT_NAME_START.length;
+    const n2 = SHORT_NAME_PART.length;
+    function nextShortName() {
+      while (poolIdx < n1 + n1 * n2) {
+        const idx = poolIdx++;
+        const candidate =
+          idx < n1
+            ? SHORT_NAME_START[idx]
+            : SHORT_NAME_START[Math.floor((idx - n1) / n2)] + SHORT_NAME_PART[(idx - n1) % n2];
+        if (!allIdents.has(candidate) && !RESERVED_IDENTIFIERS.has(candidate) && !(candidate in root)) {
+          return candidate;
+        }
+      }
+      return null;
+    }
+
+    const candidates = Array.from(declScopes.keys())
+      .filter((n) => !forbidden.has(n))
+      .map((n) => ({ name: n, weight: (counts.get(n) || 0) * n.length }))
+      .sort((a, b) => b.weight - a.weight);
+
+    const renameMap = new Map();
+    for (const c of candidates) {
+      const short = nextShortName();
+      if (short && short.length < c.name.length) {
+        renameMap.set(c.name, short);
+      }
+    }
+    return renameMap;
+  }
+
+  /**
+   * Compacts JS source and shortens scope-verified local identifiers.
+   */
+  function mangleLocals(source) {
+    if (typeof source !== 'string') return '';
+    const tokens = tokenizeJs(source);
+    return emitCompacted(tokens, buildLocalRenameMap(tokens));
+  }
+
   /**
    * Strips comments and redundant whitespace/syntax from JavaScript source while
    * preserving strings, template literals (including nested ${...}), regex literals,
-   * and ASI-significant line breaks.
+   * and ASI-significant line breaks (keeping original identifier names intact).
    */
   function compactJs(source) {
     if (typeof source !== 'string') return '';
@@ -458,12 +780,13 @@
   /**
    * Builds a self-contained `javascript:` bookmarklet URI from JS source.
    * Strips `@node-only-start`/`@node-only-end` blocks (such as Node.js test exports),
-   * wraps in an IIFE returning undefined so the browser never navigates away from Gmail,
-   * and encodes only WHATWG-unsafe/HTML-unsafe characters (`%`, `#`, `?`, `"`, `<`, `>`,
-   * whitespace/controls, and non-ASCII) so `{}`/`[]`/`|`/`\` stay 1 byte instead of 3.
+   * compacts & shortens scope-verified local identifiers, wraps in an IIFE returning
+   * undefined so the browser never navigates away from Gmail, and encodes only
+   * WHATWG-unsafe/HTML-unsafe characters (`%`, `#`, `?`, `"`, `<`, `>`, whitespace/controls,
+   * and non-ASCII) so `{}`/`[]`/`|`/`\` stay 1 byte instead of 3.
    */
   function buildBookmarkletUrl(source) {
-    const compacted = compactJs(stripNodeOnlyBlocks(source));
+    const compacted = mangleLocals(stripNodeOnlyBlocks(source));
     const wrapped = `(function(){${compacted}})()`;
     const encoded = wrapped.replace(/[\x00-\x20\x7f"#%?<>]|[^\x00-\x7f]+/g, (m) =>
       encodeURIComponent(m)
@@ -481,6 +804,7 @@
   const api = {
     MAX_BOOKMARKLET_BYTES,
     compactJs,
+    mangleLocals,
     buildBookmarkletUrl,
     decodeBookmarkletUrl,
   };
