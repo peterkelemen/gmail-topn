@@ -170,6 +170,21 @@ describe('Email normalization & own-email detection', () => {
   });
 });
 
+describe('Cumulative coverage', () => {
+  it('counts shared threads once across addresses and domains', () => {
+    const threads = new Map([
+      ['a@x.com', 'b@y.com', 'c@x.com'],
+      ['b@y.com', 'c@x.com'],
+      ['a@x.com'],
+      ['d@z.com'],
+      ['a@x.com'],
+    ].map((emails, i) => [i, { senders: emails.map((email) => ({ email })) }]));
+    const { senders, domains } = gts.aggregateResults(threads);
+    assert.deepEqual(senders.map((s) => s.cumulativeThreads), [3, 4, 4, 5]);
+    assert.deepEqual(domains.map((d) => d.cumulativeThreads), [4, 4, 5]);
+  });
+});
+
 describe('Gmail hash & URL helpers', () => {
   it('parses search hash, strips pagination suffixes, and detects exact default view', () => {
     const page1 = gts.parseQueryFromHash('#search/in%3Ainbox+is%3Aunread');

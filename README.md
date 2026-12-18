@@ -60,6 +60,8 @@ A floating **Gmail Top N** panel appears in the bottom-right corner:
 
 ---
 
+On the unfiltered **Top Senders** and **Top Domains** tabs, adjust Top N to see how many distinct scanned conversations those groups cover. The panel also shows how far down the ranking you need to go to reach 80%. A thread shared by several groups counts once.
+
 ## Fast Inbox Cleanup Workflow
 
 Once the scan finishes (or even while paused):
