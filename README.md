@@ -52,7 +52,7 @@ pbcopy < gmail-topn.js
 
 ### Scanning Your Unread Inbox
 A floating **Gmail Top N** panel appears in the bottom-right corner:
-1. Click **Go to Unread Inbox** (navigates to `in:inbox is:unread`), or stay on any custom Gmail search (e.g., `in:inbox is:unread older_than:6m` or `category:promotions is:unread`).
+1. Choose **Open unread view…** or stay on a custom Gmail search. **Focused** excludes Promotions, Social and Forums. Both all and focused unread inbox views offer an **over 90 days** option using Gmail's `older_than:90d`. Wait for the list to load. Follow-up searches keep those constraints.
 2. Optionally adjust **Top N** (default `10`), **Max pages** (`0` = scan everything), or **Delay ms** (default `0`).
 3. Click **Start Scan**.
    - You can **Pause / Resume** or **Stop** at any time — all threads scanned so far are kept and ranked immediately.
