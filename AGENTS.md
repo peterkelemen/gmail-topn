@@ -3,12 +3,12 @@
 ## Architecture & Security Invariants
 - **Zero dependencies & 100% local:** No external network calls (`fetch`, `XMLHttpRequest`, `sendBeacon`).
 - **Trusted Types & CSP safe:** Never use `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, `eval`, or `new Function` in `gmail-topn.js`.
-- **Bookmarklet size budget:** Keep the bookmarklet built by `scripts/build-bookmarklet.js` well under the 64 KB limit.
+- **Bookmarklet size budget & determinism:** Keep the bookmarklet built by `scripts/build-bookmarklet.js` well under `MAX_BOOKMARKLET_BYTES` (64 KB), wrap the Node-only `module.exports` block in `/* @node-only-start */` / `/* @node-only-end */`, keep `compactJs()` identifier-preserving (used by the security test) while `buildBookmarkletUrl()` runs `mangleLocals()`, and keep mangling deterministic across Node and browsers (never branch on host `globalThis`/`window` keys).
 - **Explicit Unicode escapes:** Use `'\uFEFF'` (never a literal UTF-8 BOM character) in `formatCsv()`.
 
 ## Gmail DOM & Scanner Invariants
 - **Page fingerprint parity:** `scanPageRows()` (used by `scanCurrentPage()`) and `pageFingerprint()` (used by `waitForPageChange()`) must stay in exact parity so rows with a thread ID but no parseable sender never cause false page-change detection.
-- **Transient `.Dj` visibility:** Gmail transiently hides `.Dj` during SPA `hashchange` transitions; keep `resolveRangeLabel()` / `state.lastRangeText` fallback active while scanning and refresh `renderStatus()` before `sleep(state.delayMs)`.
+- **Transient `.Dj` visibility:** Gmail transiently hides `.Dj` during SPA `hashchange` transitions; keep `resolveRangeLabel()` / `state.lastRangeText` fallback active while scanning and refresh `renderStatus()` before `sleepWhileRunning(state.delayMs)`.
 
 ## Verification
 Before every commit touching `gmail-topn.js`, `bookmarklet.js`, `scripts/build-bookmarklet.js`, or tests, run:
