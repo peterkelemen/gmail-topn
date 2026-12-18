@@ -212,6 +212,9 @@ describe('Gmail hash & URL helpers', () => {
 
   it('maps standard Gmail views to base queries', () => {
     assert.equal(gts.parseQueryFromHash('#inbox').baseQuery, 'in:inbox');
+    assert.equal(gts.parseQueryFromHash('#drafts').baseQuery, 'in:drafts');
+    assert.equal(gts.parseQueryFromHash('#spam/p2').baseQuery, 'in:spam');
+    assert.equal(gts.parseQueryFromHash('#trash').baseQuery, 'in:trash');
     assert.equal(gts.parseQueryFromHash('#category/promotions').baseQuery, 'in:inbox category:promotions');
     assert.equal(gts.parseQueryFromHash('#label/My+Receipts').baseQuery, 'label:"My Receipts"');
   });

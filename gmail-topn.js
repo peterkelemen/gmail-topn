@@ -127,6 +127,9 @@
     snoozed: 'is:snoozed',
     imp: 'is:important',
     sent: 'in:sent',
+    drafts: 'in:drafts',
+    spam: 'in:spam',
+    trash: 'in:trash',
     all: 'in:anywhere',
   };
 
