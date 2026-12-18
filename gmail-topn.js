@@ -1273,62 +1273,74 @@
     [viewBannerText, goUnreadBtn]
   );
 
+  const TRUNCATE_STYLE = {
+    whiteSpace: 'nowrap',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+  };
+  const FLEX_ROW = { display: 'flex', alignItems: 'center' };
+  const BAR_BASE_STYLE = {
+    ...FLEX_ROW,
+    flexWrap: 'wrap',
+    gap: '6px',
+    padding: '8px 14px',
+    background: '#f9fafb',
+    flexShrink: '0',
+  };
+
+  function makeNumberInput(opts) {
+    return el('input', {
+      type: 'number',
+      min: String(opts.min),
+      max: String(opts.max),
+      step: opts.step ? String(opts.step) : undefined,
+      value: String(opts.value),
+      title: opts.title,
+      style: {
+        width: opts.width || '56px',
+        padding: '3px 6px',
+        border: '1px solid #d1d5db',
+        borderRadius: '5px',
+        fontSize: '12px',
+      },
+      onChange: (e) => {
+        const val = parseInt(e.target.value, 10);
+        opts.onChange(Number.isFinite(val) && val >= opts.min ? val : opts.fallback);
+      },
+    });
+  }
+
   // Controls row
-  const topNInput = el('input', {
-    type: 'number',
-    min: '1',
-    max: '1000',
-    value: String(state.topN),
-    style: {
-      width: '56px',
-      padding: '3px 6px',
-      border: '1px solid #d1d5db',
-      borderRadius: '5px',
-      fontSize: '12px',
-    },
-    onChange: (e) => {
-      const val = parseInt(e.target.value, 10);
-      state.topN = Number.isFinite(val) && val > 0 ? val : 10;
+  const topNInput = makeNumberInput({
+    min: 1,
+    max: 1000,
+    value: state.topN,
+    fallback: 10,
+    onChange: (val) => {
+      state.topN = val;
       renderResults();
     },
   });
-
-  const maxPagesInput = el('input', {
-    type: 'number',
-    min: '0',
-    max: '5000',
-    value: String(state.maxPages),
+  const maxPagesInput = makeNumberInput({
+    min: 0,
+    max: 5000,
+    value: state.maxPages,
+    fallback: 0,
     title: '0 = scan all pages until the end',
-    style: {
-      width: '56px',
-      padding: '3px 6px',
-      border: '1px solid #d1d5db',
-      borderRadius: '5px',
-      fontSize: '12px',
-    },
-    onChange: (e) => {
-      const val = parseInt(e.target.value, 10);
-      state.maxPages = Number.isFinite(val) && val >= 0 ? val : 0;
+    onChange: (val) => {
+      state.maxPages = val;
     },
   });
-
-  const delayInput = el('input', {
-    type: 'number',
-    min: '0',
-    max: '5000',
-    step: '50',
-    value: String(state.delayMs),
+  const delayInput = makeNumberInput({
+    min: 0,
+    max: 5000,
+    step: 50,
+    width: '58px',
+    value: state.delayMs,
+    fallback: 0,
     title: 'Pause (ms) after each page finishes loading',
-    style: {
-      width: '58px',
-      padding: '3px 6px',
-      border: '1px solid #d1d5db',
-      borderRadius: '5px',
-      fontSize: '12px',
-    },
-    onChange: (e) => {
-      const val = parseInt(e.target.value, 10);
-      state.delayMs = Number.isFinite(val) && val >= 0 ? val : 0;
+    onChange: (val) => {
+      state.delayMs = val;
     },
   });
 
@@ -1338,36 +1350,27 @@
   pauseBtn.style.display = 'none';
   stopBtn.style.display = 'none';
 
+  const makeLabeledControl = (label, input) =>
+    el('label', { style: { ...FLEX_ROW, gap: '4px' } }, [label, input]);
+
   const controlsBar = el(
     'div',
     {
       style: {
+        ...BAR_BASE_STYLE,
+        justifyContent: 'space-between',
+        gap: '8px',
         padding: '10px 14px',
         borderBottom: '1px solid #e5e7eb',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '8px',
-        background: '#f9fafb',
-        flexShrink: '0',
       },
     },
     [
-      el(
-        'div',
-        { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' } },
-        [
-          el('div', { style: { display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', fontSize: '12px', color: '#374151' } }, [
-            el('label', { style: { display: 'flex', alignItems: 'center', gap: '4px' } }, ['Top N:', topNInput]),
-            el('label', { style: { display: 'flex', alignItems: 'center', gap: '4px' } }, ['Max pages (0=all):', maxPagesInput]),
-            el('label', { style: { display: 'flex', alignItems: 'center', gap: '4px' } }, ['Delay ms:', delayInput]),
-          ]),
-          el('div', { style: { display: 'flex', alignItems: 'center', gap: '6px' } }, [
-            startBtn,
-            pauseBtn,
-            stopBtn,
-          ]),
-        ]
-      ),
+      el('div', { style: { ...FLEX_ROW, gap: '10px', flexWrap: 'wrap', fontSize: '12px', color: '#374151' } }, [
+        makeLabeledControl('Top N:', topNInput),
+        makeLabeledControl('Max pages (0=all):', maxPagesInput),
+        makeLabeledControl('Delay ms:', delayInput),
+      ]),
+      el('div', { style: { ...FLEX_ROW, gap: '6px' } }, [startBtn, pauseBtn, stopBtn]),
     ]
   );
 
@@ -1391,19 +1394,72 @@
     [statusLine, metricsLine]
   );
 
+  const TAB_CONFIG = {
+    senders: {
+      label: 'Top Senders',
+      getList: (s) => s.senders,
+      getId: (x) => x.email,
+      matches: (x, q) =>
+        x.email.includes(q) || (x.name && x.name.toLowerCase().includes(q)) || x.domain.includes(q),
+      primary: (x) => x.name || x.email,
+      secondary: (x) => (x.name ? x.email : x.domain),
+      openedLabel: (x) => x.email,
+      consoleRow: (x) => ({
+        Rank: x.rank,
+        Email: x.email,
+        Name: x.name,
+        Threads: x.threadCount,
+        Pct: x.pct.toFixed(1) + '%',
+        Query: x.query,
+      }),
+    },
+    domains: {
+      label: 'Top Domains',
+      getList: (s) => s.domains,
+      getId: (d) => d.domain,
+      matches: (d, q) => d.domain.includes(q) || d.topSenders.some((addr) => addr.includes(q)),
+      primary: (d) => d.domain,
+      secondary: (d) =>
+        `${d.uniqueSenderCount} address(es): ${d.topSenders.slice(0, 2).join(', ')}${d.uniqueSenderCount > 2 ? '…' : ''}`,
+      openedLabel: (d) => '@' + d.domain,
+      consoleRow: (d) => ({
+        Rank: d.rank,
+        Domain: d.domain,
+        Threads: d.threadCount,
+        Pct: d.pct.toFixed(1) + '%',
+        UniqueSenders: d.uniqueSenderCount,
+        Query: d.query,
+      }),
+    },
+    subjects: {
+      label: 'Top Subjects',
+      getList: (s) => s.subjects,
+      getId: (s) => s.normalizedKey,
+      matches: (s, q) =>
+        s.subject.toLowerCase().includes(q) || s.topSenders.some((addr) => addr.includes(q)),
+      primary: (s) => s.subject,
+      secondary: (s) =>
+        `${s.uniqueSenderCount} sender(s): ${s.topSenders.slice(0, 2).join(', ')}${s.uniqueSenderCount > 2 ? '…' : ''}`,
+      openedLabel: (s) => s.subject.slice(0, 32),
+      consoleRow: (s) => ({
+        Rank: s.rank,
+        Subject: s.subject,
+        Threads: s.threadCount,
+        Pct: s.pct.toFixed(1) + '%',
+        UniqueSenders: s.uniqueSenderCount,
+        Query: s.query,
+      }),
+    },
+  };
+
   // Tabs & Search Filter
-  const sendersTabBtn = makeBtn('Top Senders', { compact: true }, () => {
-    state.activeTab = 'senders';
-    renderResults();
-  });
-  const domainsTabBtn = makeBtn('Top Domains', { compact: true }, () => {
-    state.activeTab = 'domains';
-    renderResults();
-  });
-  const subjectsTabBtn = makeBtn('Top Subjects', { compact: true }, () => {
-    state.activeTab = 'subjects';
-    renderResults();
-  });
+  const tabButtons = {};
+  for (const [tabKey, cfg] of Object.entries(TAB_CONFIG)) {
+    tabButtons[tabKey] = makeBtn(cfg.label, { compact: true }, () => {
+      state.activeTab = tabKey;
+      renderResults();
+    });
+  }
   const filterInput = el('input', {
     type: 'search',
     placeholder: 'Filter senders, domains, or subjects…',
@@ -1423,19 +1479,8 @@
 
   const tabsBar = el(
     'div',
-    {
-      style: {
-        display: 'flex',
-        alignItems: 'center',
-        flexWrap: 'wrap',
-        gap: '6px',
-        padding: '8px 14px',
-        borderBottom: '1px solid #e5e7eb',
-        background: '#f9fafb',
-        flexShrink: '0',
-      },
-    },
-    [sendersTabBtn, domainsTabBtn, subjectsTabBtn, filterInput]
+    { style: { ...BAR_BASE_STYLE, borderBottom: '1px solid #e5e7eb' } },
+    [...Object.values(tabButtons), filterInput]
   );
 
   // Results container
@@ -1469,119 +1514,55 @@
     return getSummary();
   }
 
+  function makeExportBtn(label, title, prefix, ext, mime, toContent, feedback) {
+    return makeBtn(label, { compact: true, title }, () => {
+      const s = ensureSummary();
+      if (!s) return;
+      const stamp = new Date().toISOString().slice(0, 10);
+      triggerDownload(`${prefix}-${stamp}.${ext}`, toContent(s), mime);
+      showFeedback(feedback);
+    });
+  }
+
   const footer = el(
     'div',
-    {
-      style: {
-        display: 'flex',
-        alignItems: 'center',
-        flexWrap: 'wrap',
-        gap: '6px',
-        padding: '9px 14px',
-        borderTop: '1px solid #e5e7eb',
-        background: '#f9fafb',
-        flexShrink: '0',
-      },
-    },
+    { style: { ...BAR_BASE_STYLE, padding: '9px 14px', borderTop: '1px solid #e5e7eb' } },
     [
-      makeBtn('CSV', { compact: true, title: 'Download Top Senders CSV' }, () => {
-        const s = ensureSummary();
-        if (!s) return;
-        const stamp = new Date().toISOString().slice(0, 10);
-        triggerDownload(`gmail-topn-${stamp}.csv`, formatSendersCsv(s.senders), 'text/csv;charset=utf-8');
-        showFeedback('Saved CSV');
-      }),
-      makeBtn('Domains CSV', { compact: true, title: 'Download Top Domains CSV' }, () => {
-        const s = ensureSummary();
-        if (!s) return;
-        const stamp = new Date().toISOString().slice(0, 10);
-        triggerDownload(`gmail-topn-domains-${stamp}.csv`, formatDomainsCsv(s.domains), 'text/csv;charset=utf-8');
-        showFeedback('Saved Domains CSV');
-      }),
-      makeBtn('Subjects CSV', { compact: true, title: 'Download Top Subjects CSV' }, () => {
-        const s = ensureSummary();
-        if (!s) return;
-        const stamp = new Date().toISOString().slice(0, 10);
-        triggerDownload(`gmail-topn-subjects-${stamp}.csv`, formatSubjectsCsv(s.subjects), 'text/csv;charset=utf-8');
-        showFeedback('Saved Subjects CSV');
-      }),
-      makeBtn('HTML Report', { compact: true, title: 'Download offline interactive HTML checklist' }, () => {
-        const s = ensureSummary();
-        if (!s) return;
-        const stamp = new Date().toISOString().slice(0, 10);
-        triggerDownload(
-          `gmail-topn-report-${stamp}.html`,
-          buildStandaloneHtmlReport(s, state.topN),
-          'text/html;charset=utf-8'
-        );
-        showFeedback('Saved HTML');
-      }),
+      makeExportBtn('CSV', 'Download Top Senders CSV', 'gmail-topn', 'csv', 'text/csv;charset=utf-8', (s) => formatSendersCsv(s.senders), 'Saved CSV'),
+      makeExportBtn('Domains CSV', 'Download Top Domains CSV', 'gmail-topn-domains', 'csv', 'text/csv;charset=utf-8', (s) => formatDomainsCsv(s.domains), 'Saved Domains CSV'),
+      makeExportBtn('Subjects CSV', 'Download Top Subjects CSV', 'gmail-topn-subjects', 'csv', 'text/csv;charset=utf-8', (s) => formatSubjectsCsv(s.subjects), 'Saved Subjects CSV'),
+      makeExportBtn('HTML Report', 'Download offline interactive HTML checklist', 'gmail-topn-report', 'html', 'text/html;charset=utf-8', (s) => buildStandaloneHtmlReport(s, state.topN), 'Saved HTML'),
       makeBtn('Copy TSV', { compact: true, title: 'Copy current tab as TSV for Google Sheets / Excel' }, async () => {
         const s = ensureSummary();
         if (!s) return;
-        const rows =
-          state.activeTab === 'domains'
-            ? s.domains.slice(0, state.topN)
-            : state.activeTab === 'subjects'
-              ? s.subjects.slice(0, state.topN)
-              : s.senders.slice(0, state.topN);
-        const ok = await copyToClipboard(formatTsv(rows, state.activeTab));
+        const tab = TAB_CONFIG[state.activeTab] || TAB_CONFIG.senders;
+        const ok = await copyToClipboard(formatTsv(tab.getList(s).slice(0, state.topN), state.activeTab));
         showFeedback(ok ? 'Copied TSV!' : 'Copy failed');
       }),
-      makeBtn('JSON', { compact: true, title: 'Download complete JSON data' }, () => {
-        const s = ensureSummary();
-        if (!s) return;
-        const stamp = new Date().toISOString().slice(0, 10);
-        triggerDownload(`gmail-topn-${stamp}.json`, JSON.stringify(s, null, 2), 'application/json');
-        showFeedback('Saved JSON');
-      }),
+      makeExportBtn('JSON', 'Download complete JSON data', 'gmail-topn', 'json', 'application/json', (s) => JSON.stringify(s, null, 2), 'Saved JSON'),
       makeBtn('Console Table', { compact: true, title: 'Print Top N table in DevTools Console' }, () => {
         const s = ensureSummary();
         if (!s) return;
-        const rows =
-          state.activeTab === 'domains'
-            ? s.domains.slice(0, state.topN).map((d) => ({
-                Rank: d.rank,
-                Domain: d.domain,
-                Threads: d.threadCount,
-                Pct: d.pct.toFixed(1) + '%',
-                UniqueSenders: d.uniqueSenderCount,
-                Query: d.query,
-              }))
-            : state.activeTab === 'subjects'
-              ? s.subjects.slice(0, state.topN).map((subj) => ({
-                  Rank: subj.rank,
-                  Subject: subj.subject,
-                  Threads: subj.threadCount,
-                  Pct: subj.pct.toFixed(1) + '%',
-                  UniqueSenders: subj.uniqueSenderCount,
-                  Query: subj.query,
-                }))
-              : s.senders.slice(0, state.topN).map((x) => ({
-                  Rank: x.rank,
-                  Email: x.email,
-                  Name: x.name,
-                  Threads: x.threadCount,
-                  Pct: x.pct.toFixed(1) + '%',
-                  Query: x.query,
-                }));
-        console.table(rows);
+        const tab = TAB_CONFIG[state.activeTab] || TAB_CONFIG.senders;
+        console.table(tab.getList(s).slice(0, state.topN).map(tab.consoleRow));
         showFeedback('Logged to Console');
       }),
       exportFeedback,
     ]
   );
 
-  panel.appendChild(resizeLeftHandle);
-  panel.appendChild(resizeTopHandle);
-  panel.appendChild(resizeCornerHandle);
-  panel.appendChild(header);
-  panel.appendChild(viewBanner);
-  panel.appendChild(controlsBar);
-  panel.appendChild(statusBar);
-  panel.appendChild(tabsBar);
-  panel.appendChild(resultsContainer);
-  panel.appendChild(footer);
+  panel.append(
+    resizeLeftHandle,
+    resizeTopHandle,
+    resizeCornerHandle,
+    header,
+    viewBanner,
+    controlsBar,
+    statusBar,
+    tabsBar,
+    resultsContainer,
+    footer
+  );
 
   doc.body.appendChild(panel);
   doc.body.appendChild(pill);
@@ -1659,9 +1640,9 @@
   }
 
   function renderResults() {
-    styleTabButton(sendersTabBtn, state.activeTab === 'senders');
-    styleTabButton(domainsTabBtn, state.activeTab === 'domains');
-    styleTabButton(subjectsTabBtn, state.activeTab === 'subjects');
+    for (const [tabKey, btn] of Object.entries(tabButtons)) {
+      styleTabButton(btn, state.activeTab === tabKey);
+    }
 
     clearNode(resultsContainer);
 
@@ -1675,33 +1656,10 @@
       return;
     }
 
-    const summary = getSummary();
-    const list =
-      state.activeTab === 'domains'
-        ? summary.domains
-        : state.activeTab === 'subjects'
-          ? summary.subjects
-          : summary.senders;
+    const tab = TAB_CONFIG[state.activeTab] || TAB_CONFIG.senders;
+    const list = tab.getList(getSummary());
     const filtered = state.filterText
-      ? list.filter((item) => {
-          if (state.activeTab === 'domains') {
-            return (
-              item.domain.includes(state.filterText) ||
-              item.topSenders.some((s) => s.includes(state.filterText))
-            );
-          }
-          if (state.activeTab === 'subjects') {
-            return (
-              item.subject.toLowerCase().includes(state.filterText) ||
-              item.topSenders.some((s) => s.includes(state.filterText))
-            );
-          }
-          return (
-            item.email.includes(state.filterText) ||
-            (item.name && item.name.toLowerCase().includes(state.filterText)) ||
-            item.domain.includes(state.filterText)
-          );
-        })
+      ? list.filter((item) => tab.matches(item, state.filterText))
       : list;
 
     const visibleItems = filtered.slice(0, state.topN);
@@ -1718,13 +1676,7 @@
     }
 
     for (const item of visibleItems) {
-      const itemId =
-        state.activeTab === 'domains'
-          ? item.domain
-          : state.activeTab === 'subjects'
-            ? item.normalizedKey
-            : item.email;
-      const key = `${state.activeTab}:${itemId}`;
+      const key = `${state.activeTab}:${tab.getId(item)}`;
       const isDone = state.doneKeys.has(key);
       const barWidth = Math.max(4, Math.round((item.threadCount / maxCount) * 100));
 
@@ -1735,23 +1687,8 @@
       });
       checkbox.checked = isDone;
 
-      const primaryText =
-        state.activeTab === 'domains'
-          ? item.domain
-          : state.activeTab === 'subjects'
-            ? item.subject
-            : item.name
-              ? `${item.name}`
-              : item.email;
-
-      const secondaryText =
-        state.activeTab === 'domains'
-          ? `${item.uniqueSenderCount} address(es): ${item.topSenders.slice(0, 2).join(', ')}${item.uniqueSenderCount > 2 ? '…' : ''}`
-          : state.activeTab === 'subjects'
-            ? `${item.uniqueSenderCount} sender(s): ${item.topSenders.slice(0, 2).join(', ')}${item.uniqueSenderCount > 2 ? '…' : ''}`
-            : item.name
-              ? item.email
-              : item.domain;
+      const primaryText = tab.primary(item);
+      const secondaryText = tab.secondary(item);
 
       const openBtn = makeBtn(
         'Open',
@@ -1762,13 +1699,7 @@
           } else {
             win.location.hash = buildGmailSearchHash(item.query);
           }
-          const openedLabel =
-            state.activeTab === 'domains'
-              ? '@' + item.domain
-              : state.activeTab === 'subjects'
-                ? item.subject.slice(0, 32)
-                : item.email;
-          showFeedback(`Opened ${openedLabel}`);
+          showFeedback(`Opened ${tab.openedLabel(item)}`);
         }
       );
 
@@ -1776,12 +1707,10 @@
         text: primaryText,
         title: primaryText,
         style: {
+          ...TRUNCATE_STYLE,
           fontWeight: '600',
           fontSize: '12.5px',
           color: '#111827',
-          whiteSpace: 'nowrap',
-          overflow: 'hidden',
-          textOverflow: 'ellipsis',
           textDecoration: isDone ? 'line-through' : 'none',
         },
       });
@@ -1809,13 +1738,7 @@
             el('div', {
               text: secondaryText,
               title: secondaryText,
-              style: {
-                fontSize: '11px',
-                color: '#6b7280',
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-              },
+              style: { ...TRUNCATE_STYLE, fontSize: '11px', color: '#6b7280' },
             }),
             el(
               'div',
