@@ -629,6 +629,14 @@
     return target ? collapseWhitespace(target.textContent) : '';
   }
 
+  function compareScans(baseline, threads) {
+    let shared = 0;
+    for (const id of threads.keys()) {
+      if (baseline.has(id)) shared += 1;
+    }
+    return { currentOnly: threads.size - shared, baselineOnly: baseline.size - shared, shared };
+  }
+
   function isButtonDisabled(btn) {
     return (
       btn.disabled === true ||
@@ -716,6 +724,7 @@
       getVisibleThreadRows,
       extractThreadFromRow,
       getPageRangeText,
+      compareScans,
       isButtonDisabled,
       findOlderButton,
       isGmailLoading,
@@ -1235,6 +1244,50 @@
     ]
   );
 
+  // Keep one explicit baseline in this tab. Never store subjects or sender details.
+  let baseline = null;
+  const comparison = el('div', {
+    style: { fontSize: '12px', color: COLORS.textLabel, marginTop: '3px' },
+  });
+  const baselineBtn = makeBtn('Set baseline', {
+    compact: true,
+    title: 'Compare this sample with a later scan of the same view in this tab',
+  }, () => {
+    if (state.scanning) return;
+    if (baseline) {
+      baseline = null;
+    } else if (state.threads.size) {
+      baseline = {
+        ids: new Set(state.threads.keys()),
+        query: state.scannedBaseQuery,
+        path: state.originAndPath,
+        account: state.ownEmail,
+      };
+    }
+    renderComparison();
+  });
+
+  function renderComparison() {
+    baselineBtn.disabled = state.scanning || (!baseline && !state.threads.size);
+    baselineBtn.textContent = baseline ? 'Clear baseline' : 'Set baseline';
+    comparison.textContent = '';
+    if (!baseline || state.scanning) return;
+    if (
+      baseline.query !== state.scannedBaseQuery ||
+      baseline.path !== state.originAndPath ||
+      baseline.account !== state.ownEmail
+    ) {
+      comparison.textContent = 'Baseline is for another view or account.';
+      return;
+    }
+    if (!state.threads.size) {
+      comparison.textContent = 'No scanned threads to compare.';
+      return;
+    }
+    const { currentOnly, baselineOnly, shared } = compareScans(baseline.ids, state.threads);
+    comparison.textContent = `Only in this scan: ${currentOnly} · Only in baseline: ${baselineOnly} · In both: ${shared}`;
+  }
+
   // Status bar
   const statusLine = el('div', {
     style: { fontSize: '12px', color: COLORS.textLabel, fontWeight: '500' },
@@ -1252,7 +1305,7 @@
         flexShrink: '0',
       },
     },
-    [statusLine, metricsLine]
+    [statusLine, metricsLine, comparison]
   );
 
   const TAB_CONFIG = {
@@ -1383,6 +1436,7 @@
         console.table(toConsoleRows(s[view].slice(0, state.topN), view));
         return 'Logged to Console';
       }),
+      baselineBtn,
       exportFeedback,
     ]
   );
@@ -1428,6 +1482,7 @@
 
   function renderStatus() {
     statusLine.textContent = state.statusMessage;
+    renderComparison();
     const parts = [
       `Pages: ${state.pagesScanned}`,
       `Unique threads: ${threadCountText()}`,
