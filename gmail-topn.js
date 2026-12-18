@@ -777,42 +777,40 @@
   // Export & Browser UI (100% Trusted-Types safe — zero innerHTML)
   // ---------------------------------------------------------------------------
 
-  const coreApi = {
-    DEFAULT_UNREAD_QUERY,
-    normalizeEmail,
-    extractDomain,
-    sanitizeDisplayName,
-    normalizeSubject,
-    detectOwnEmail,
-    parseQueryFromHash,
-    buildSenderQuery,
-    buildSubjectQuery,
-    buildGmailSearchHash,
-    buildFirstPageHash,
-    buildGmailSearchUrl,
-    escapeCsvCell,
-    formatSendersCsv,
-    formatDomainsCsv,
-    formatSubjectsCsv,
-    formatTsv,
-    escapeHtml,
-    buildStandaloneHtmlReport,
-    aggregateResults,
-    isElementVisible,
-    findActiveMainContainer,
-    getVisibleThreadRows,
-    extractThreadFromRow,
-    extractPageRangeInfo,
-    isButtonDisabled,
-    findOlderButton,
-    isGmailLoading,
-    clickClosureButton,
-    clampPanelSize,
-  };
-
   // Support Node.js test imports without launching browser UI
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = coreApi;
+    module.exports = {
+      DEFAULT_UNREAD_QUERY,
+      normalizeEmail,
+      extractDomain,
+      sanitizeDisplayName,
+      normalizeSubject,
+      detectOwnEmail,
+      parseQueryFromHash,
+      buildSenderQuery,
+      buildSubjectQuery,
+      buildGmailSearchHash,
+      buildFirstPageHash,
+      buildGmailSearchUrl,
+      escapeCsvCell,
+      formatSendersCsv,
+      formatDomainsCsv,
+      formatSubjectsCsv,
+      formatTsv,
+      escapeHtml,
+      buildStandaloneHtmlReport,
+      aggregateResults,
+      isElementVisible,
+      findActiveMainContainer,
+      getVisibleThreadRows,
+      extractThreadFromRow,
+      extractPageRangeInfo,
+      isButtonDisabled,
+      findOlderButton,
+      isGmailLoading,
+      clickClosureButton,
+      clampPanelSize,
+    };
     return;
   }
 
@@ -1958,7 +1956,6 @@
     getTopSenders: (n) => getSummary().senders.slice(0, n || state.topN),
     getTopDomains: (n) => getSummary().domains.slice(0, n || state.topN),
     getTopSubjects: (n) => getSummary().subjects.slice(0, n || state.topN),
-    core: coreApi,
   };
   win.__gmailTopN = controller;
   win.__gmailTopSenders = controller;
