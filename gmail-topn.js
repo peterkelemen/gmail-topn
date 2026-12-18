@@ -786,10 +786,7 @@
       }
     }
     if (Array.isArray(children)) {
-      for (const child of children) {
-        if (child === null || child === undefined) continue;
-        node.appendChild(typeof child === 'string' ? doc.createTextNode(child) : child);
-      }
+      node.append(...children.filter((c) => c !== null && c !== undefined));
     }
     return node;
   }
