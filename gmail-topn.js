@@ -875,19 +875,12 @@
   }
 
   async function copyToClipboard(text) {
-    if (win.navigator && win.navigator.clipboard && win.navigator.clipboard.writeText) {
+    try {
       await win.navigator.clipboard.writeText(text);
       return true;
+    } catch (_) {
+      return false;
     }
-    const ta = el('textarea', {
-      style: { position: 'fixed', left: '-9999px', top: '0' },
-    });
-    ta.value = text;
-    doc.body.appendChild(ta);
-    ta.select();
-    const ok = doc.execCommand('copy');
-    doc.body.removeChild(ta);
-    return ok;
   }
 
   // ---------------------------------------------------------------------------
