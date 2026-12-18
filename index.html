@@ -315,10 +315,17 @@
           const res = await fetch('./gmail-topn.js', { cache: 'no-cache' });
           if (!res.ok) throw new Error('HTTP ' + res.status);
           const source = await res.text();
-          const url = window.GmailTopNBookmarklet.buildBookmarkletUrl(source);
+          const { MAX_BOOKMARKLET_BYTES, buildBookmarkletUrl, decodeBookmarkletUrl } =
+            window.GmailTopNBookmarklet;
+          const url = buildBookmarkletUrl(source);
+          if (url.length >= MAX_BOOKMARKLET_BYTES) {
+            throw new Error(
+              `Bookmarklet exceeds ${MAX_BOOKMARKLET_BYTES.toLocaleString()} byte budget (${url.length.toLocaleString()} bytes)`
+            );
+          }
 
           // Verify syntax; ignore non-SyntaxError (e.g., CSP EvalError if host blocks unsafe-eval)
-          const decoded = window.GmailTopNBookmarklet.decodeBookmarkletUrl(url);
+          const decoded = decodeBookmarkletUrl(url);
           try {
             new Function(decoded);
           } catch (syntaxErr) {
