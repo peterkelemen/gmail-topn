@@ -258,7 +258,6 @@ describe('Gmail DOM extraction & resilience', () => {
 
     const parsed = gts.extractThreadFromRow(row, 'me@gmail.com', {});
     assert.equal(parsed.threadId, '18f0abc123');
-    assert.equal(parsed.isUnread, true);
     assert.equal(parsed.subject, 'Invoice #42');
     assert.deepEqual(parsed.senders, [{ email: 'billing@cloud.com', name: 'Cloud Billing' }]);
   });

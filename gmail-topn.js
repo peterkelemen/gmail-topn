@@ -659,16 +659,11 @@
       getDirectRowThreadId(row) ||
       `fp:${senders.map((s) => s.email).sort().join(',')}|${subject}|${dateText}`;
 
-    const isUnread =
-      (row.classList && typeof row.classList.contains === 'function' && row.classList.contains('zE')) ||
-      row.getAttribute('aria-unread') === 'true';
-
     return {
       threadId,
       senders,
       subject,
       dateText,
-      isUnread,
     };
   }
 
