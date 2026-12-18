@@ -612,23 +612,17 @@
       row.querySelector('[data-thread-id]');
     const subject = subjectEl ? collapseWhitespace(subjectEl.textContent) : '';
 
-    // Date extraction (for fallback thread fingerprint)
-    const dateEl = row.querySelector('td.xW span[title], td.xW');
-    const dateText = dateEl
-      ? collapseWhitespace(dateEl.getAttribute('title') || dateEl.textContent)
-      : '';
+    // Stable Gmail thread ID extraction (fall back to sender+subject+date fingerprint)
+    let threadId = getDirectRowThreadId(row);
+    if (!threadId) {
+      const dateEl = row.querySelector('td.xW span[title], td.xW');
+      const dateText = dateEl
+        ? collapseWhitespace(dateEl.getAttribute('title') || dateEl.textContent)
+        : '';
+      threadId = `fp:${senders.map((s) => s.email).sort().join(',')}|${subject}|${dateText}`;
+    }
 
-    // Stable Gmail thread ID extraction
-    const threadId =
-      getDirectRowThreadId(row) ||
-      `fp:${senders.map((s) => s.email).sort().join(',')}|${subject}|${dateText}`;
-
-    return {
-      threadId,
-      senders,
-      subject,
-      dateText,
-    };
+    return { threadId, senders, subject };
   }
 
   function getPageRangeText(doc, win) {
