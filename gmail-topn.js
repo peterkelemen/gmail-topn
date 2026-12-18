@@ -858,12 +858,6 @@
     return node;
   }
 
-  function clearNode(node) {
-    while (node.firstChild) {
-      node.removeChild(node.firstChild);
-    }
-  }
-
   function sleep(ms) {
     return new Promise((resolve) => win.setTimeout(resolve, ms));
   }
@@ -1639,7 +1633,7 @@
       styleTabButton(btn, state.activeTab === tabKey);
     }
 
-    clearNode(resultsContainer);
+    resultsContainer.replaceChildren();
 
     if (state.threads.size === 0) {
       resultsContainer.appendChild(
