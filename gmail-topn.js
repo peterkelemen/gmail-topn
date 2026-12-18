@@ -1080,6 +1080,7 @@
         fontWeight: o.primary || o.danger ? '600' : '500',
         cursor: 'pointer',
         whiteSpace: 'nowrap',
+        ...o.style,
       },
       onClick,
     });
@@ -1094,40 +1095,34 @@
     text: '100% local · Advanced Protection compatible',
     style: { fontSize: '11px', color: '#dbeafe' },
   });
-  const minimizeBtn = el('button', {
-    type: 'button',
-    text: 'Minimize',
-    title: 'Collapse to pill while you clean up emails',
-    style: {
-      background: 'rgba(255,255,255,0.18)',
-      color: COLORS.white,
-      border: 'none',
-      borderRadius: '6px',
-      padding: '4px 9px',
-      fontSize: '11.5px',
-      cursor: 'pointer',
+  const minimizeBtn = makeBtn(
+    'Minimize',
+    {
+      compact: true,
+      title: 'Collapse to pill while you clean up emails',
+      style: { background: 'rgba(255,255,255,0.18)', color: COLORS.white, border: 'none' },
     },
-    onClick: () => setMinimized(true),
-  });
-  const closeBtn = el('button', {
-    type: 'button',
-    text: '✕',
-    title: 'Close panel',
-    style: {
-      background: 'transparent',
-      color: COLORS.white,
-      border: 'none',
-      fontSize: '15px',
-      cursor: 'pointer',
-      padding: '2px 6px',
+    () => setMinimized(true)
+  );
+  const closeBtn = makeBtn(
+    '✕',
+    {
+      title: 'Close panel',
+      style: {
+        background: 'transparent',
+        color: COLORS.white,
+        border: 'none',
+        fontSize: '15px',
+        padding: '2px 6px',
+      },
     },
-    onClick: () => {
+    () => {
       state.stopped = true;
       state.paused = false;
       panel.style.display = 'none';
       pill.style.display = 'none';
-    },
-  });
+    }
+  );
 
   const header = el(
     'div',
@@ -1180,13 +1175,12 @@
     'div',
     {
       style: {
-        ...FLEX_ROW,
+        ...BAR_BASE_STYLE,
+        flexWrap: 'nowrap',
         justifyContent: 'space-between',
         gap: '8px',
-        padding: '8px 14px',
         background: '#eff6ff',
         borderBottom: '1px solid #bfdbfe',
-        flexShrink: '0',
       },
     },
     [viewBannerText, goUnreadBtn]
@@ -1335,9 +1329,11 @@
   for (const [tabKey, cfg] of Object.entries(TAB_CONFIG)) {
     tabButtons[tabKey] = makeBtn(cfg.label, { compact: true }, () => {
       state.activeTab = tabKey;
+      updateTabButtons();
       renderResults();
     });
   }
+  updateTabButtons();
   const filterInput = el('input', {
     type: 'search',
     placeholder: 'Filter senders, domains, or subjects…',
@@ -1507,21 +1503,138 @@
     updatePill();
   }
 
-  function styleTabButton(btn, active) {
-    btn.style.background = active ? COLORS.blue : COLORS.white;
-    btn.style.color = active ? COLORS.white : COLORS.textLabel;
-    btn.style.border = active ? `1px solid ${COLORS.blue}` : `1px solid ${COLORS.border}`;
+  function updateTabButtons() {
+    for (const [tabKey, btn] of Object.entries(tabButtons)) {
+      const active = state.activeTab === tabKey;
+      btn.style.background = active ? COLORS.blue : COLORS.white;
+      btn.style.color = active ? COLORS.white : COLORS.textLabel;
+      btn.style.border = active ? `1px solid ${COLORS.blue}` : `1px solid ${COLORS.border}`;
+    }
+  }
+
+  function createResultRow(item, tab, maxCount) {
+    const key = `${state.activeTab}:${tab.getId(item)}`;
+    const isDone = state.doneKeys.has(key);
+    const barWidth = Math.max(4, Math.round((item.threadCount / maxCount) * 100));
+
+    const checkbox = el('input', {
+      type: 'checkbox',
+      title: 'Mark item as reviewed/cleaned in this session',
+      style: { marginTop: '3px', cursor: 'pointer' },
+    });
+    checkbox.checked = isDone;
+
+    const primaryText = tab.primary(item);
+    const secondaryText = tab.secondary(item);
+
+    const openBtn = makeBtn(
+      'Open',
+      { compact: true, title: `Open Gmail search: ${item.query} (Cmd/Ctrl+click for new tab)` },
+      (e) => {
+        if (e.metaKey || e.ctrlKey) {
+          win.open(item.url, '_blank', 'noopener');
+        } else {
+          win.location.hash = buildGmailSearchHash(item.query);
+        }
+        showFeedback(`Opened ${tab.openedLabel(item)}`);
+      }
+    );
+
+    const primaryEl = el('div', {
+      text: primaryText,
+      title: primaryText,
+      style: {
+        ...TRUNCATE_STYLE,
+        fontWeight: '600',
+        fontSize: '12.5px',
+        color: COLORS.textStrong,
+      },
+    });
+
+    const rowEl = el(
+      'div',
+      {
+        style: {
+          display: 'flex',
+          alignItems: 'flex-start',
+          gap: '8px',
+          padding: '7px 4px',
+          borderBottom: `1px solid ${COLORS.subtleBg}`,
+        },
+      },
+      [
+        checkbox,
+        el('div', {
+          text: `#${item.rank}`,
+          style: { width: '28px', color: COLORS.textMuted, fontSize: '11.5px', paddingTop: '2px', flexShrink: '0' },
+        }),
+        el('div', { style: { flex: '1', minWidth: '0' } }, [
+          primaryEl,
+          el('div', {
+            text: secondaryText,
+            title: secondaryText,
+            style: { ...TRUNCATE_STYLE, fontSize: '11px', color: COLORS.textMuted },
+          }),
+          el(
+            'div',
+            {
+              style: {
+                height: '4px',
+                background: COLORS.divider,
+                borderRadius: '2px',
+                marginTop: '4px',
+                overflow: 'hidden',
+              },
+            },
+            [
+              el('div', {
+                style: {
+                  width: `${barWidth}%`,
+                  height: '100%',
+                  background: COLORS.blue,
+                  borderRadius: '2px',
+                },
+              }),
+            ]
+          ),
+        ]),
+        el(
+          'div',
+          { style: { textAlign: 'right', flexShrink: '0', minWidth: '58px' } },
+          [
+            el('div', {
+              text: item.threadCount.toLocaleString(),
+              style: { fontWeight: '700', fontSize: '13px', color: COLORS.textStrong },
+            }),
+            el('div', {
+              text: `${item.pct.toFixed(1)}%`,
+              style: { fontSize: '11px', color: COLORS.textMuted },
+            }),
+          ]
+        ),
+        openBtn,
+      ]
+    );
+
+    const applyDoneStyle = (done) => {
+      rowEl.style.opacity = done ? '0.45' : '1';
+      primaryEl.style.textDecoration = done ? 'line-through' : 'none';
+    };
+    applyDoneStyle(isDone);
+
+    checkbox.addEventListener('change', (e) => {
+      const checked = e.target.checked;
+      if (checked) state.doneKeys.add(key);
+      else state.doneKeys.delete(key);
+      applyDoneStyle(checked);
+    });
+
+    return rowEl;
   }
 
   function renderResults() {
-    for (const [tabKey, btn] of Object.entries(tabButtons)) {
-      styleTabButton(btn, state.activeTab === tabKey);
-    }
-
-    resultsContainer.replaceChildren();
-
     if (state.threads.size === 0) {
-      resultsContainer.appendChild(
+      resultsContainer.replaceChildren(
         el('div', {
           text: 'No threads scanned yet. Tip: Set Gmail Settings → Maximum page size to 100 conversations per page for 2× faster scanning.',
           style: { color: COLORS.textMuted, padding: '18px 4px', lineHeight: '1.5', fontSize: '12.5px' },
@@ -1537,10 +1650,8 @@
       : list;
 
     const visibleItems = filtered.slice(0, state.topN);
-    const maxCount = visibleItems.length > 0 ? visibleItems[0].threadCount : 1;
-
     if (visibleItems.length === 0) {
-      resultsContainer.appendChild(
+      resultsContainer.replaceChildren(
         el('div', {
           text: 'No results match your filter.',
           style: { color: COLORS.textMuted, padding: '18px 4px' },
@@ -1549,125 +1660,10 @@
       return;
     }
 
-    for (const item of visibleItems) {
-      const key = `${state.activeTab}:${tab.getId(item)}`;
-      const isDone = state.doneKeys.has(key);
-      const barWidth = Math.max(4, Math.round((item.threadCount / maxCount) * 100));
-
-      const checkbox = el('input', {
-        type: 'checkbox',
-        title: 'Mark item as reviewed/cleaned in this session',
-        style: { marginTop: '3px', cursor: 'pointer' },
-      });
-      checkbox.checked = isDone;
-
-      const primaryText = tab.primary(item);
-      const secondaryText = tab.secondary(item);
-
-      const openBtn = makeBtn(
-        'Open',
-        { compact: true, title: `Open Gmail search: ${item.query} (Cmd/Ctrl+click for new tab)` },
-        (e) => {
-          if (e.metaKey || e.ctrlKey) {
-            win.open(item.url, '_blank', 'noopener');
-          } else {
-            win.location.hash = buildGmailSearchHash(item.query);
-          }
-          showFeedback(`Opened ${tab.openedLabel(item)}`);
-        }
-      );
-
-      const primaryEl = el('div', {
-        text: primaryText,
-        title: primaryText,
-        style: {
-          ...TRUNCATE_STYLE,
-          fontWeight: '600',
-          fontSize: '12.5px',
-          color: COLORS.textStrong,
-        },
-      });
-
-      const rowEl = el(
-        'div',
-        {
-          style: {
-            display: 'flex',
-            alignItems: 'flex-start',
-            gap: '8px',
-            padding: '7px 4px',
-            borderBottom: `1px solid ${COLORS.subtleBg}`,
-          },
-        },
-        [
-          checkbox,
-          el('div', {
-            text: `#${item.rank}`,
-            style: { width: '28px', color: COLORS.textMuted, fontSize: '11.5px', paddingTop: '2px', flexShrink: '0' },
-          }),
-          el('div', { style: { flex: '1', minWidth: '0' } }, [
-            primaryEl,
-            el('div', {
-              text: secondaryText,
-              title: secondaryText,
-              style: { ...TRUNCATE_STYLE, fontSize: '11px', color: COLORS.textMuted },
-            }),
-            el(
-              'div',
-              {
-                style: {
-                  height: '4px',
-                  background: COLORS.divider,
-                  borderRadius: '2px',
-                  marginTop: '4px',
-                  overflow: 'hidden',
-                },
-              },
-              [
-                el('div', {
-                  style: {
-                    width: `${barWidth}%`,
-                    height: '100%',
-                    background: COLORS.blue,
-                    borderRadius: '2px',
-                  },
-                }),
-              ]
-            ),
-          ]),
-          el(
-            'div',
-            { style: { textAlign: 'right', flexShrink: '0', minWidth: '58px' } },
-            [
-              el('div', {
-                text: item.threadCount.toLocaleString(),
-                style: { fontWeight: '700', fontSize: '13px', color: COLORS.textStrong },
-              }),
-              el('div', {
-                text: `${item.pct.toFixed(1)}%`,
-                style: { fontSize: '11px', color: COLORS.textMuted },
-              }),
-            ]
-          ),
-          openBtn,
-        ]
-      );
-
-      const applyDoneStyle = (done) => {
-        rowEl.style.opacity = done ? '0.45' : '1';
-        primaryEl.style.textDecoration = done ? 'line-through' : 'none';
-      };
-      applyDoneStyle(isDone);
-
-      checkbox.addEventListener('change', (e) => {
-        const checked = e.target.checked;
-        if (checked) state.doneKeys.add(key);
-        else state.doneKeys.delete(key);
-        applyDoneStyle(checked);
-      });
-
-      resultsContainer.appendChild(rowEl);
-    }
+    const maxCount = visibleItems[0].threadCount;
+    resultsContainer.replaceChildren(
+      ...visibleItems.map((item) => createResultRow(item, tab, maxCount))
+    );
   }
 
   // ---------------------------------------------------------------------------
