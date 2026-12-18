@@ -308,6 +308,56 @@ describe('Pagination detection & Closure button dispatch', () => {
     assert.equal(gts.getPageRangeText(makeDoc(), mockWin), '');
   });
 
+  it('keeps scanPageRows and pageFingerprint in parity even when a row has a thread ID but no sender', () => {
+    const normalRow = makeEl({
+      tag: 'tr',
+      classes: ['zA'],
+      children: [
+        makeEl({ tag: 'span', attrs: { email: 'alice@example.com', name: 'Alice' } }),
+        makeEl({ tag: 'span', classes: ['bog'], attrs: { 'data-legacy-thread-id': 't1' }, text: 'Hello' }),
+      ],
+    });
+    const senderlessRow = makeEl({
+      tag: 'tr',
+      classes: ['zA'],
+      children: [
+        makeEl({ tag: 'span', classes: ['bog'], attrs: { 'data-legacy-thread-id': 't2' }, text: 'Draft' }),
+      ],
+    });
+    const fallbackRow = makeEl({
+      tag: 'tr',
+      classes: ['zA'],
+      children: [
+        makeEl({ tag: 'span', attrs: { email: 'bob@example.com', name: 'Bob' } }),
+        makeEl({ tag: 'span', classes: ['bog'], text: 'No ID attr' }),
+      ],
+    });
+    const rows = [normalRow, senderlessRow, fallbackRow];
+    const threads = new Map();
+
+    const scanRes = gts.scanPageRows(rows, threads, 'me@gmail.com', mockWin);
+    const pollFp = gts.pageFingerprint(rows, 'me@gmail.com', mockWin);
+
+    assert.equal(scanRes.rowCount, 3);
+    assert.equal(threads.size, 2);
+    assert.equal(scanRes.fingerprint, pollFp);
+    assert.ok(scanRes.fingerprint.includes('t1|t2|fp:'));
+  });
+
+  it('preserves last Gmail range label during transient scan hides and clears it when idle', () => {
+    const initial = gts.resolveRangeLabel('1–100 of 4,321', '', true);
+    assert.deepEqual(initial, { text: '1–100 of 4,321', lastRange: '1–100 of 4,321' });
+
+    const hiddenDuringScan = gts.resolveRangeLabel('', initial.lastRange, true);
+    assert.deepEqual(hiddenDuringScan, { text: '1–100 of 4,321', lastRange: '1–100 of 4,321' });
+
+    const nextPage = gts.resolveRangeLabel('101–200 of 4,321', hiddenDuringScan.lastRange, true);
+    assert.deepEqual(nextPage, { text: '101–200 of 4,321', lastRange: '101–200 of 4,321' });
+
+    const hiddenWhileIdle = gts.resolveRangeLabel('', nextPage.lastRange, false);
+    assert.equal(hiddenWhileIdle.text, '');
+  });
+
   it('finds visible Older button and respects aria-disabled="true"', () => {
     const hiddenOlder = makeEl({
       attrs: { role: 'button', 'aria-label': 'Older' },

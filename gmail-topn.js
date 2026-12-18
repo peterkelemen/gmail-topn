@@ -629,6 +629,46 @@
     return target ? collapseWhitespace(target.textContent) : '';
   }
 
+  // Preserves the last visible Gmail range counter while scanning across transient
+  // SPA hashchange transitions where `.Dj` is briefly hidden.
+  function resolveRangeLabel(liveRange, lastRange, isScanning) {
+    const nextLastRange = liveRange || lastRange || '';
+    return {
+      text: isScanning ? nextLastRange : liveRange || '',
+      lastRange: nextLastRange,
+    };
+  }
+
+  // Identifies which threads a page shows; compared to detect when Gmail has loaded the next page.
+  // Prefers Gmail's thread ID attribute so most rows need no full parse.
+  function pageFingerprint(rows, ownEmail, win) {
+    const ids = [];
+    for (const row of rows) {
+      const id = getDirectRowThreadId(row) || extractThreadFromRow(row, ownEmail, win)?.threadId;
+      if (id) ids.push(id);
+    }
+    return ids.join('|');
+  }
+
+  // Single-pass page scan whose fingerprint matches pageFingerprint(rows) identically,
+  // including rows that carry a Gmail thread ID attribute but have no parseable sender.
+  function scanPageRows(rows, threadsMap, ownEmail, win) {
+    const ids = [];
+    for (const row of rows) {
+      const parsed = extractThreadFromRow(row, ownEmail, win);
+      if (parsed) {
+        ids.push(parsed.threadId);
+        if (!threadsMap.has(parsed.threadId)) {
+          threadsMap.set(parsed.threadId, parsed);
+        }
+      } else {
+        const directId = getDirectRowThreadId(row);
+        if (directId) ids.push(directId);
+      }
+    }
+    return { rowCount: rows.length, fingerprint: ids.join('|') };
+  }
+
   function isButtonDisabled(btn) {
     return (
       btn.disabled === true ||
@@ -716,6 +756,9 @@
       getVisibleThreadRows,
       extractThreadFromRow,
       getPageRangeText,
+      resolveRangeLabel,
+      pageFingerprint,
+      scanPageRows,
       isButtonDisabled,
       findOlderButton,
       isGmailLoading,
@@ -1439,13 +1482,14 @@
       parts.push(`Subjects: ${summary.subjects.length.toLocaleString()}`);
     }
     if (state.scanning || state.pagesScanned === 0) {
-      const liveRange = getPageRangeText(doc, win);
-      if (liveRange) {
-        state.lastRangeText = liveRange;
-      }
-      const rangeText = state.scanning ? state.lastRangeText : liveRange;
-      if (rangeText) {
-        parts.push(`Gmail view: ${rangeText}`);
+      const range = resolveRangeLabel(
+        getPageRangeText(doc, win),
+        state.lastRangeText,
+        state.scanning
+      );
+      state.lastRangeText = range.lastRange;
+      if (range.text) {
+        parts.push(`Gmail view: ${range.text}`);
       }
     }
     if (state.startedAt) {
@@ -1630,28 +1674,8 @@
   // Scanner Loop
   // ---------------------------------------------------------------------------
 
-  // Identifies which threads a page shows; compared to detect when Gmail has loaded the next page.
-  // Prefers Gmail's thread ID attribute so most rows need no full parse.
-  function pageFingerprint(rows) {
-    const ids = [];
-    for (const row of rows) {
-      const id = getDirectRowThreadId(row) || extractThreadFromRow(row, state.ownEmail, win)?.threadId;
-      if (id) ids.push(id);
-    }
-    return ids.join('|');
-  }
-
   function scanCurrentPage() {
-    const rows = getVisibleThreadRows(doc, win);
-    for (const row of rows) {
-      const parsed = extractThreadFromRow(row, state.ownEmail, win);
-      if (parsed && !state.threads.has(parsed.threadId)) {
-        state.threads.set(parsed.threadId, parsed);
-      }
-    }
-    // Must use the same rule as waitForPageChange, or the two fingerprints can differ
-    // on an unchanged page and the scan moves on before Gmail has loaded the next one
-    return { rowCount: rows.length, fingerprint: pageFingerprint(rows) };
+    return scanPageRows(getVisibleThreadRows(doc, win), state.threads, state.ownEmail, win);
   }
 
   async function waitForPageChange(prevFingerprint, prevRangeText, olderBtn) {
@@ -1670,7 +1694,7 @@
 
       const rows = getVisibleThreadRows(doc, win);
       if (rows.length > 0) {
-        const currentFp = pageFingerprint(rows);
+        const currentFp = pageFingerprint(rows, state.ownEmail, win);
         const currentRangeText = getPageRangeText(doc, win);
 
         if (
