@@ -54,7 +54,8 @@ pbcopy < gmail-topn.js
 A floating **Gmail Top N** panel appears in the bottom-right corner:
 1. Click **Go to Unread Inbox** (navigates to `in:inbox is:unread`), or stay on any custom Gmail search (e.g., `in:inbox is:unread older_than:6m` or `category:promotions is:unread`).
 2. Optionally adjust **Top N** (default `10`), **Max pages** (`0` = scan everything), or **Delay ms** (default `0`).
-3. Click **Start Scan**.
+3. Wait for page 1 to load, then click **Start Scan**.
+   - Changing the search stops the scan. The panel keeps the results collected so far and reports any skipped rows.
    - You can **Pause / Resume** or **Stop** at any time — all threads scanned so far are kept and ranked immediately.
    - When the scan finishes, Gmail keeps your current view/search terms and automatically navigates back to Page 1.
 
@@ -62,12 +63,12 @@ A floating **Gmail Top N** panel appears in the bottom-right corner:
 
 ## Fast Inbox Cleanup Workflow
 
-Once the scan finishes (or even while paused):
+Wait for the scan to finish before changing messages. Archiving or deleting conversations during a scan can shift page boundaries.
 
 1. Switch between **Top Senders** (individual email addresses), **Top Domains** (rolls up e.g. `alerts@`, `orders@`, `noreply@` under `@company.com`), and **Top Subjects** (groups recurring subjects case-insensitively after stripping `Re:` / `Fwd:` / `Fw:` prefixes).
-2. Click **Open** next to any top sender, domain, or subject (or `Cmd + Click` to open in a new tab). Gmail filters directly to `in:inbox is:unread from:<sender>`, `from:@<domain>`, or `subject:"<subject>"`.
+2. Click **Open** to preview a Gmail search within the scanned view. Use Cmd/Ctrl-click for a new tab. While scanning or paused, links always open in a new tab. Empty subjects have no search link.
 3. Click **Minimize** on the panel if you want extra screen space, or drag the **top-left corner** of the panel to resize its width and height (double-click to reset to default size).
-4. In Gmail, click the top-left **Select All** checkbox → click **"Select all conversations that match this search"** → **Archive**, **Delete**, or **More → Filter messages like these**.
+4. Review the matching conversations first. A subject phrase can also match longer subjects. In Gmail, click the top-left **Select All** checkbox → click **"Select all conversations that match this search"** → **Archive**, **Delete**, or **More → Filter messages like these**.
 5. Restore the panel from the floating pill, check off the item's checkbox, and move to the next one.
 
 ---
@@ -77,7 +78,7 @@ Once the scan finishes (or even while paused):
 All exports are generated locally in your browser:
 - **CSV** — Exports the current tab (all Senders, Domains, or Subjects) with ranks, unread thread counts, `%`, Gmail queries, and direct multi-account Gmail URLs.
 - **HTML Report** — Downloadable offline checklist (Senders, Domains, and Subjects) with clickable Gmail links and checkboxes you can keep after closing the tab.
-- **Copy TSV** — Copies the current Top N tab directly to your clipboard for pasting into Google Sheets or Excel.
+- **Copy TSV** — Copies the visible, filtered Top N rows directly to your clipboard for pasting into Google Sheets or Excel.
 - **JSON** — Full scan dataset.
 - **Console Table** — Prints the current Top N tab directly in DevTools Console.
 
