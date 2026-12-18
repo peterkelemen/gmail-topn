@@ -399,7 +399,20 @@
       Array.from(map.entries())
         .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
         .map(([k]) => k);
-    const pctOf = (count) => (totalThreads > 0 ? (count / totalThreads) * 100 : 0);
+    const rankEntries = (statsMap, toFields) =>
+      Array.from(statsMap.entries())
+        .sort((a, b) => b[1].threadCount - a[1].threadCount || a[0].localeCompare(b[0]))
+        .map(([, rec], idx) => {
+          const { query, ...fields } = toFields(rec);
+          return {
+            rank: idx + 1,
+            ...fields,
+            threadCount: rec.threadCount,
+            pct: totalThreads > 0 ? (rec.threadCount / totalThreads) * 100 : 0,
+            query,
+            url: buildGmailSearchUrl(originAndPath, query),
+          };
+        });
 
     const senderStats = new Map();
     const domainStats = new Map();
@@ -458,59 +471,36 @@
       }
     }
 
-    const senders = Array.from(senderStats.values())
-      .sort((a, b) => b.threadCount - a.threadCount || a.email.localeCompare(b.email))
-      .map((s, idx) => {
-        const query = buildSenderQuery(baseQuery, s.email, false);
-        return {
-          rank: idx + 1,
-          email: s.email,
-          name: s.name,
-          domain: s.domain,
-          threadCount: s.threadCount,
-          pct: pctOf(s.threadCount),
-          sampleSubjects: s.sampleSubjects,
-          query,
-          url: buildGmailSearchUrl(originAndPath, query),
-        };
-      });
+    const senders = rankEntries(senderStats, (s) => ({
+      email: s.email,
+      name: s.name,
+      domain: s.domain,
+      sampleSubjects: s.sampleSubjects,
+      query: buildSenderQuery(baseQuery, s.email, false),
+    }));
 
-    const domains = Array.from(domainStats.values())
-      .sort((a, b) => b.threadCount - a.threadCount || a.domain.localeCompare(b.domain))
-      .map((d, idx) => {
-        const sortedSenders = sortedKeysDesc(d.senderCounts);
-        const query = buildSenderQuery(baseQuery, d.domain, true);
-        return {
-          rank: idx + 1,
-          domain: d.domain,
-          threadCount: d.threadCount,
-          pct: pctOf(d.threadCount),
-          uniqueSenderCount: sortedSenders.length,
-          topSenders: sortedSenders,
-          query,
-          url: buildGmailSearchUrl(originAndPath, query),
-        };
-      });
+    const domains = rankEntries(domainStats, (d) => {
+      const topSenders = sortedKeysDesc(d.senderCounts);
+      return {
+        domain: d.domain,
+        uniqueSenderCount: topSenders.length,
+        topSenders,
+        query: buildSenderQuery(baseQuery, d.domain, true),
+      };
+    });
 
-    const subjects = Array.from(subjectStats.values())
-      .sort((a, b) => b.threadCount - a.threadCount || a.key.localeCompare(b.key))
-      .map((s, idx) => {
-        const subject = sortedKeysDesc(s.displayCounts)[0];
-        const sortedSenders = sortedKeysDesc(s.senderCounts);
-        const query = buildSubjectQuery(baseQuery, subject, s.isEmpty);
-        return {
-          rank: idx + 1,
-          subject,
-          normalizedKey: s.key,
-          isEmpty: s.isEmpty,
-          threadCount: s.threadCount,
-          pct: pctOf(s.threadCount),
-          uniqueSenderCount: sortedSenders.length,
-          topSenders: sortedSenders,
-          query,
-          url: buildGmailSearchUrl(originAndPath, query),
-        };
-      });
+    const subjects = rankEntries(subjectStats, (s) => {
+      const subject = sortedKeysDesc(s.displayCounts)[0];
+      const topSenders = sortedKeysDesc(s.senderCounts);
+      return {
+        subject,
+        normalizedKey: s.key,
+        isEmpty: s.isEmpty,
+        uniqueSenderCount: topSenders.length,
+        topSenders,
+        query: buildSubjectQuery(baseQuery, subject, s.isEmpty),
+      };
+    });
 
     return {
       totalThreads,
