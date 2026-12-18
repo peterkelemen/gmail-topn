@@ -862,10 +862,12 @@
   // Application State
   // ---------------------------------------------------------------------------
 
+  function currentOriginAndPath() {
+    return win.location.origin + win.location.pathname;
+  }
+
   const state = {
-    scanning: false,
-    paused: false,
-    stopped: false,
+    scanState: 'idle', // 'idle' | 'running' | 'paused' | 'stopping'
     activeTab: 'senders', // 'senders' | 'domains' | 'subjects'
     topN: 10,
     maxPages: 0, // 0 = unlimited
@@ -876,13 +878,17 @@
     finishedAt: 0,
     statusMessage: 'Ready. Go to Unread Inbox or scan your current Gmail view.',
     scannedBaseQuery: parseQueryFromHash(win.location.hash).baseQuery,
-    originAndPath: win.location.origin + win.location.pathname,
+    originAndPath: currentOriginAndPath(),
     ownEmail: detectOwnEmail(doc),
     threads: new Map(),
     doneKeys: new Set(),
     summary: null, // cached aggregate; set to null whenever threads or scan metadata change
     lastRangeText: '',
   };
+
+  function isScanning() {
+    return state.scanState !== 'idle';
+  }
 
   // Scanned thread count formatted for status text, e.g. "1,234"
   function threadCountText() {
@@ -1080,7 +1086,7 @@
 
   function updatePill() {
     const count = threadCountText();
-    if (state.scanning) pill.textContent = `Scanning… (${count} threads)`;
+    if (isScanning()) pill.textContent = `Scanning… (${count} threads)`;
     else if (state.threads.size > 0) pill.textContent = `Gmail Top N (${count} threads)`;
     else pill.textContent = 'Gmail Top N';
   }
@@ -1141,8 +1147,7 @@
       },
     },
     () => {
-      state.stopped = true;
-      state.paused = false;
+      stopScan();
       panel.style.display = 'none';
       pill.style.display = 'none';
     }
@@ -1445,9 +1450,9 @@
 
   function refreshViewContext() {
     const info = parseQueryFromHash(win.location.hash);
-    if (!state.scanning && state.threads.size === 0) {
+    if (!isScanning() && state.threads.size === 0) {
       state.scannedBaseQuery = info.baseQuery;
-      state.originAndPath = win.location.origin + win.location.pathname;
+      state.originAndPath = currentOriginAndPath();
       state.summary = null;
     }
     const bannerText = `${info.isDefaultView ? 'Active' : 'Current'} view: ${info.baseQuery}`;
@@ -1469,11 +1474,12 @@
       parts.push(`Domains: ${summary.domains.length.toLocaleString()}`);
       parts.push(`Subjects: ${summary.subjects.length.toLocaleString()}`);
     }
-    if (state.scanning || state.pagesScanned === 0) {
+    const scanning = isScanning();
+    if (scanning || state.pagesScanned === 0) {
       const range = resolveRangeLabel(
         getPageRangeText(doc, win),
         state.lastRangeText,
-        state.scanning
+        scanning
       );
       state.lastRangeText = range.lastRange;
       if (range.text) {
@@ -1488,10 +1494,10 @@
     }
     metricsLine.textContent = parts.join('  ·  ');
 
-    startBtn.style.display = state.scanning ? 'none' : 'inline-block';
-    pauseBtn.style.display = state.scanning ? 'inline-block' : 'none';
-    stopBtn.style.display = state.scanning ? 'inline-block' : 'none';
-    pauseBtn.textContent = state.paused ? 'Resume' : 'Pause';
+    startBtn.style.display = scanning ? 'none' : 'inline-block';
+    pauseBtn.style.display = scanning ? 'inline-block' : 'none';
+    stopBtn.style.display = scanning ? 'inline-block' : 'none';
+    pauseBtn.textContent = state.scanState === 'paused' ? 'Resume' : 'Pause';
     updatePill();
   }
 
@@ -1672,7 +1678,7 @@
     let retriedClick = false;
 
     while (Date.now() - start < maxWaitMs) {
-      if (state.stopped) return 'stopped';
+      if (state.scanState === 'stopping') return 'stopped';
 
       await sleep(180);
 
@@ -1709,28 +1715,28 @@
   }
 
   function togglePause() {
-    if (!state.scanning) return;
-    state.paused = !state.paused;
-    state.statusMessage = state.paused
+    if (state.scanState !== 'running' && state.scanState !== 'paused') return;
+    const pausing = state.scanState === 'running';
+    state.scanState = pausing ? 'paused' : 'running';
+    state.statusMessage = pausing
       ? 'Paused — click Resume to continue or Stop to keep results so far.'
       : 'Resuming scan…';
     renderStatus();
   }
 
   function stopScan() {
-    if (!state.scanning) return;
-    state.stopped = true;
-    state.paused = false;
+    if (!isScanning()) return;
+    state.scanState = 'stopping';
     state.statusMessage = 'Stopping scan…';
     renderStatus();
   }
 
   async function startScan() {
-    if (state.scanning) return;
+    if (isScanning()) return;
 
     const viewInfo = parseQueryFromHash(win.location.hash);
     state.scannedBaseQuery = viewInfo.baseQuery;
-    state.originAndPath = win.location.origin + win.location.pathname;
+    state.originAndPath = currentOriginAndPath();
     state.ownEmail = detectOwnEmail(doc);
     state.threads.clear();
     state.doneKeys.clear();
@@ -1739,19 +1745,17 @@
     state.pagesScanned = 0;
     state.startedAt = Date.now();
     state.finishedAt = 0;
-    state.scanning = true;
-    state.paused = false;
-    state.stopped = false;
+    state.scanState = 'running';
     state.statusMessage = `Scanning "${state.scannedBaseQuery}"…`;
     renderStatus();
     renderResults();
 
     try {
-      while (!state.stopped) {
-        while (state.paused && !state.stopped) {
+      while (state.scanState !== 'stopping') {
+        while (state.scanState === 'paused') {
           await sleep(250);
         }
-        if (state.stopped) break;
+        if (state.scanState === 'stopping') break;
 
         const rangeBefore = getPageRangeText(doc, win);
         const pageResult = scanCurrentPage();
@@ -1804,10 +1808,10 @@
       console.error('[Gmail Top N] Scan error:', err);
       state.statusMessage = `Error during scan: ${err && err.message ? err.message : String(err)} (kept ${threadCountText()} threads).`;
     } finally {
-      state.scanning = false;
-      state.paused = false;
+      const wasStopped = state.scanState === 'stopping';
+      state.scanState = 'idle';
       state.finishedAt = Date.now();
-      if (state.stopped) {
+      if (wasStopped) {
         state.statusMessage = `Scan stopped early. Showing results from ${threadCountText()} threads across ${state.pagesScanned} page(s).`;
       }
       state.summary = null; // an error may have interrupted a page after it added threads
