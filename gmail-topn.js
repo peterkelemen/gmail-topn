@@ -1046,11 +1046,14 @@
     state.minimized = flag;
     panel.style.display = flag ? 'none' : 'flex';
     pill.style.display = flag ? 'block' : 'none';
-    const count = state.threads.size;
-    pill.textContent =
-      count > 0
-        ? `Gmail Top N (${count.toLocaleString()} threads)`
-        : 'Gmail Top N';
+    updatePill();
+  }
+
+  function updatePill() {
+    const count = state.threads.size.toLocaleString();
+    if (state.scanning) pill.textContent = `Scanning… (${count} threads)`;
+    else if (state.threads.size > 0) pill.textContent = `Gmail Top N (${count} threads)`;
+    else pill.textContent = 'Gmail Top N';
   }
 
   function makeBtn(label, opts, onClick) {
@@ -1500,12 +1503,7 @@
     pauseBtn.style.display = state.scanning ? 'inline-block' : 'none';
     stopBtn.style.display = state.scanning ? 'inline-block' : 'none';
     pauseBtn.textContent = state.paused ? 'Resume' : 'Pause';
-
-    if (state.minimized) {
-      pill.textContent = state.scanning
-        ? `Scanning… (${state.threads.size.toLocaleString()} threads)`
-        : `Gmail Top N (${state.threads.size.toLocaleString()} threads)`;
-    }
+    updatePill();
   }
 
   function styleTabButton(btn, active) {
