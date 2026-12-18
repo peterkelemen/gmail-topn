@@ -985,92 +985,6 @@
     return clamped;
   }
 
-  function attachResizeHandle(handleEl, axes, cursor) {
-    const idleBg = handleEl.style.background || 'transparent';
-    const hoverBg = axes === 'both' ? 'rgba(255, 255, 255, 0.22)' : 'rgba(26, 115, 232, 0.22)';
-
-    handleEl.addEventListener('mouseenter', () => {
-      handleEl.style.background = hoverBg;
-    });
-    handleEl.addEventListener('mouseleave', () => {
-      handleEl.style.background = idleBg;
-    });
-    handleEl.addEventListener('dblclick', (e) => {
-      e.preventDefault();
-      applyPanelSize(DEFAULT_PANEL_WIDTH, DEFAULT_PANEL_HEIGHT);
-    });
-
-    handleEl.addEventListener('mousedown', (e) => {
-      if (e.button !== 0) return;
-      e.preventDefault();
-      e.stopPropagation();
-
-      const rect = panel.getBoundingClientRect();
-      const startX = e.clientX;
-      const startY = e.clientY;
-      const startWidth = rect.width;
-      const startHeight = rect.height;
-      const prevUserSelect = doc.body.style.userSelect;
-      const prevCursor = doc.body.style.cursor;
-
-      doc.body.style.userSelect = 'none';
-      doc.body.style.cursor = cursor;
-
-      function onMouseMove(moveEvent) {
-        const nextW =
-          axes === 'x' || axes === 'both'
-            ? startWidth + (startX - moveEvent.clientX)
-            : startWidth;
-        const nextH =
-          axes === 'y' || axes === 'both'
-            ? startHeight + (startY - moveEvent.clientY)
-            : startHeight;
-        applyPanelSize(nextW, nextH);
-      }
-
-      function onMouseUp() {
-        doc.body.style.userSelect = prevUserSelect;
-        doc.body.style.cursor = prevCursor;
-        handleEl.style.background = idleBg;
-        win.removeEventListener('mousemove', onMouseMove);
-        win.removeEventListener('mouseup', onMouseUp);
-        win.removeEventListener('blur', onMouseUp);
-      }
-
-      win.addEventListener('mousemove', onMouseMove);
-      win.addEventListener('mouseup', onMouseUp);
-      win.addEventListener('blur', onMouseUp);
-    });
-  }
-
-  const resizeLeftHandle = el('div', {
-    title: 'Drag to resize width (double-click to reset)',
-    style: {
-      position: 'absolute',
-      left: '0',
-      top: '16px',
-      bottom: '0',
-      width: '7px',
-      cursor: 'ew-resize',
-      zIndex: '5',
-      background: 'transparent',
-    },
-  });
-
-  const resizeTopHandle = el('div', {
-    title: 'Drag to resize height (double-click to reset)',
-    style: {
-      position: 'absolute',
-      top: '0',
-      left: '16px',
-      right: '0',
-      height: '7px',
-      cursor: 'ns-resize',
-      zIndex: '5',
-      background: 'transparent',
-    },
-  });
-
   const resizeCornerHandle = el(
     'div',
     {
@@ -1088,6 +1002,52 @@
         ...FLEX_ROW,
         justifyContent: 'center',
       },
+      onMouseenter: () => {
+        resizeCornerHandle.style.background = 'rgba(255, 255, 255, 0.22)';
+      },
+      onMouseleave: () => {
+        resizeCornerHandle.style.background = 'transparent';
+      },
+      onDblclick: (e) => {
+        e.preventDefault();
+        applyPanelSize(DEFAULT_PANEL_WIDTH, DEFAULT_PANEL_HEIGHT);
+      },
+      onMousedown: (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+
+        const rect = panel.getBoundingClientRect();
+        const startX = e.clientX;
+        const startY = e.clientY;
+        const startWidth = rect.width;
+        const startHeight = rect.height;
+        const prevUserSelect = doc.body.style.userSelect;
+        const prevCursor = doc.body.style.cursor;
+
+        doc.body.style.userSelect = 'none';
+        doc.body.style.cursor = 'nwse-resize';
+
+        function onMouseMove(moveEvent) {
+          applyPanelSize(
+            startWidth + (startX - moveEvent.clientX),
+            startHeight + (startY - moveEvent.clientY)
+          );
+        }
+
+        function onMouseUp() {
+          doc.body.style.userSelect = prevUserSelect;
+          doc.body.style.cursor = prevCursor;
+          resizeCornerHandle.style.background = 'transparent';
+          win.removeEventListener('mousemove', onMouseMove);
+          win.removeEventListener('mouseup', onMouseUp);
+          win.removeEventListener('blur', onMouseUp);
+        }
+
+        win.addEventListener('mousemove', onMouseMove);
+        win.addEventListener('mouseup', onMouseUp);
+        win.addEventListener('blur', onMouseUp);
+      },
     },
     [
       el('div', {
@@ -1102,10 +1062,6 @@
       }),
     ]
   );
-
-  attachResizeHandle(resizeLeftHandle, 'x', 'ew-resize');
-  attachResizeHandle(resizeTopHandle, 'y', 'ns-resize');
-  attachResizeHandle(resizeCornerHandle, 'both', 'nwse-resize');
 
   const pill = el('button', {
     id: PILL_ID,
@@ -1548,8 +1504,6 @@
   );
 
   panel.append(
-    resizeLeftHandle,
-    resizeTopHandle,
     resizeCornerHandle,
     header,
     viewBanner,

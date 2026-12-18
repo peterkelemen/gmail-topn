@@ -66,7 +66,7 @@ Once the scan finishes (or even while paused):
 
 1. Switch between **Top Senders** (individual email addresses), **Top Domains** (rolls up e.g. `alerts@`, `orders@`, `noreply@` under `@company.com`), and **Top Subjects** (groups recurring subjects case-insensitively after stripping `Re:` / `Fwd:` / `Fw:` prefixes).
 2. Click **Open** next to any top sender, domain, or subject (or `Cmd + Click` to open in a new tab). Gmail filters directly to `in:inbox is:unread from:<sender>`, `from:@<domain>`, or `subject:"<subject>"`.
-3. Click **Minimize** on the panel if you want extra screen space, or drag the **left edge**, **top edge**, or **top-left corner** of the panel to resize its width and height (double-click any handle to reset to default size).
+3. Click **Minimize** on the panel if you want extra screen space, or drag the **top-left corner** of the panel to resize its width and height (double-click to reset to default size).
 4. In Gmail, click the top-left **Select All** checkbox → click **"Select all conversations that match this search"** → **Archive**, **Delete**, or **More → Filter messages like these**.
 5. Restore the panel from the floating pill, check off the item's checkbox, and move to the next one.
 
