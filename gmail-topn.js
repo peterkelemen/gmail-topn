@@ -1789,7 +1789,6 @@
   function scanCurrentPage() {
     const rows = getVisibleThreadRows(doc, win);
     const ids = [];
-    let newlyAdded = 0;
 
     for (const row of rows) {
       const parsed = extractThreadFromRow(row, state.ownEmail, win);
@@ -1797,13 +1796,11 @@
       ids.push(parsed.threadId);
       if (!state.threads.has(parsed.threadId)) {
         state.threads.set(parsed.threadId, parsed);
-        newlyAdded += 1;
       }
     }
 
     return {
       rowCount: rows.length,
-      newlyAdded,
       fingerprint: ids.join('|'),
     };
   }
