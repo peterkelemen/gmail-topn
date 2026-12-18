@@ -538,6 +538,10 @@
     return el.offsetParent !== null || cs.position === 'fixed';
   }
 
+  function visibleAll(parent, selector, win) {
+    return Array.from(parent.querySelectorAll(selector)).filter((el) => isElementVisible(el, win));
+  }
+
   function findActiveMainContainer(doc, win) {
     const mains = Array.from(doc.querySelectorAll('[role="main"]'));
     const visibleMains = mains.filter((m) => isElementVisible(m, win));
@@ -556,21 +560,13 @@
     if (!container) return [];
 
     // Primary: classic Gmail thread row class `tr.zA`
-    let rows = Array.from(container.querySelectorAll('tr.zA')).filter((r) =>
-      isElementVisible(r, win)
-    );
+    const rows = visibleAll(container, 'tr.zA', win);
     if (rows.length > 0) return rows;
 
     // Fallback: ARIA / structural rows that contain a sender email span
-    const candidateRows = Array.from(
-      container.querySelectorAll('table[role="grid"] tbody tr, tbody tr')
+    return visibleAll(container, 'table[role="grid"] tbody tr, tbody tr', win).filter(
+      (r) => r.querySelector('span[email], [data-hovercard-id*="@"]') !== null
     );
-    rows = candidateRows.filter(
-      (r) =>
-        isElementVisible(r, win) &&
-        r.querySelector('span[email], [data-hovercard-id*="@"]') !== null
-    );
-    return rows;
   }
 
   function getDirectRowThreadId(row) {
@@ -651,10 +647,7 @@
   }
 
   function extractPageRangeInfo(doc, win) {
-    const counters = Array.from(doc.querySelectorAll('.Dj')).filter((el) =>
-      isElementVisible(el, win)
-    );
-    const target = counters[0];
+    const target = visibleAll(doc, '.Dj', win)[0];
     if (!target) return null;
 
     const text = collapseWhitespace(target.textContent);
@@ -680,31 +673,23 @@
 
   function findOlderButton(doc, win) {
     // Strategy 1: English / localized ARIA or tooltip selectors on visible toolbar buttons
-    const directCandidates = Array.from(
-      doc.querySelectorAll(
-        '[role="button"][aria-label="Older"], [role="button"][data-tooltip="Older"], button[aria-label="Older"]'
-      )
-    ).filter((el) => isElementVisible(el, win));
+    const directBtn = visibleAll(
+      doc,
+      '[role="button"][aria-label="Older"], [role="button"][data-tooltip="Older"], button[aria-label="Older"]',
+      win
+    )[0];
 
-    if (directCandidates.length > 0) {
-      const btn = directCandidates[0];
-      return { button: btn, disabled: isButtonDisabled(btn) };
+    if (directBtn) {
+      return { button: directBtn, disabled: isButtonDisabled(directBtn) };
     }
 
     // Strategy 2: Locale-agnostic — locate the visible `.Dj` range counter and take the 2nd
     // sibling pagination button (Newer = 1st, Older = 2nd) in its parent toolbar cluster.
-    const counters = Array.from(doc.querySelectorAll('.Dj')).filter((el) =>
-      isElementVisible(el, win)
-    );
-    for (const counter of counters) {
+    for (const counter of visibleAll(doc, '.Dj', win)) {
       let parent = counter.parentElement;
       for (let depth = 0; depth < 4 && parent; depth++) {
-        const navBtns = Array.from(parent.querySelectorAll('[role="button"], button')).filter(
-          (b) =>
-            isElementVisible(b, win) &&
-            b !== counter &&
-            !b.contains(counter) &&
-            !counter.contains(b)
+        const navBtns = visibleAll(parent, '[role="button"], button', win).filter(
+          (b) => b !== counter && !b.contains(counter) && !counter.contains(b)
         );
         if (navBtns.length >= 2) {
           // Gmail orders pagination arrows as [Newer, Older] (or reversed in RTL);
@@ -721,13 +706,9 @@
   }
 
   function isGmailLoading(doc, win) {
-    const indicators = Array.from(doc.querySelectorAll('.v1, [role="alert"]'));
-    for (const el of indicators) {
-      if (!isElementVisible(el, win)) continue;
-      const text = (el.textContent || '').trim().toLowerCase();
-      if (text.includes('loading')) return true;
-    }
-    return false;
+    return visibleAll(doc, '.v1, [role="alert"]', win).some((el) =>
+      (el.textContent || '').toLowerCase().includes('loading')
+    );
   }
 
   // Gmail's Closure-library buttons react to the full mousedown/mouseup/click sequence
