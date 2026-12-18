@@ -143,7 +143,7 @@
     const makeResult = (baseQuery, isDefaultView = false) => ({ baseQuery, isDefaultView });
 
     if (!rawHash.trim()) {
-      return makeResult(DEFAULT_UNREAD_QUERY);
+      return makeResult(null);
     }
 
     const { base, page } = splitPageSuffix(rawHash);
@@ -156,27 +156,26 @@
       const hasInboxToken = tokens.some((t) => t === 'in:inbox' || t === 'label:inbox');
       const hasUnreadToken = tokens.some((t) => t === 'is:unread' || t === 'label:unread');
       const isDefaultView = page <= 1 && tokens.length === 2 && hasInboxToken && hasUnreadToken;
-      return makeResult(decoded || DEFAULT_UNREAD_QUERY, isDefaultView);
+      return makeResult(decoded || null, isDefaultView);
     }
 
     if (Object.hasOwn(VIEW_QUERIES, lower)) {
       return makeResult(VIEW_QUERIES[lower]);
     }
-    if (lower.startsWith('category/')) {
-      return makeResult(`in:inbox category:${stripped.slice('category/'.length).split('/')[0]}`);
+    if (/^category\/[^/]+$/.test(lower)) {
+      return makeResult(`in:inbox category:${stripped.slice('category/'.length)}`);
     }
-    if (lower.startsWith('label/')) {
+    if (lower.startsWith('label/') && lower !== 'label/') {
       const lbl = safeDecodeGmailPart(stripped.slice('label/'.length));
       return makeResult(`label:${/\s/.test(lbl) ? `"${lbl}"` : lbl}`);
     }
 
-    return makeResult(DEFAULT_UNREAD_QUERY);
+    return makeResult(null);
   }
 
   // Appends a search clause to the scanned view's query (the unread inbox by default)
   function appendClause(baseQuery, clause) {
     const base = (baseQuery || DEFAULT_UNREAD_QUERY).trim();
-    if (!clause) return base;
     return base ? `${base} ${clause}` : clause;
   }
 
@@ -188,7 +187,7 @@
     // Strip embedded double quotes so Gmail's subject:"..." phrase stays valid
     const safeSubject = isEmpty ? '' : collapseWhitespace((subject || '').replace(/"+/g, ' '));
     const isPlaceholder = !safeSubject || safeSubject.toLowerCase() === '(no subject)';
-    return appendClause(baseQuery, isPlaceholder ? '' : `subject:"${safeSubject}"`);
+    return isPlaceholder ? null : appendClause(baseQuery, `subject:"${safeSubject}"`);
   }
 
   function buildGmailSearchHash(query) {
@@ -215,12 +214,14 @@
     return base + buildGmailSearchHash(query);
   }
 
-  function escapeCsvCell(value) {
-    let str = String(value ?? '');
+  function spreadsheetCell(value) {
+    const str = String(value ?? '');
     // Neutralize spreadsheet formula injection when opened in Excel/Sheets
-    if (/^[=+\-@\t\r]/.test(str)) {
-      str = "'" + str;
-    }
+    return /^[=+\-@\t\r\n]/.test(str) ? "'" + str : str;
+  }
+
+  function escapeCsvCell(value) {
+    const str = spreadsheetCell(value);
     if (/[",\r\n]/.test(str)) {
       return '"' + str.replace(/"/g, '""') + '"';
     }
@@ -278,7 +279,7 @@
   }
 
   function formatTsv(rows, view) {
-    const sanitize = (v) => String(v ?? '').replace(/[\t\r\n]+/g, ' ');
+    const sanitize = (v) => spreadsheetCell(v).replace(/[\t\r\n]+/g, ' ');
     return formatDelimited(rows, view, '\t', sanitize).join('\n');
   }
 
@@ -315,7 +316,9 @@
             `<td class="num">${item.rank}</td><td>${renderDetail(item)}</td>` +
             `<td class="num"><strong>${item.threadCount}</strong></td>` +
             `<td class="num">${item.pct.toFixed(1)}%</td>` +
-            `<td><a class="btn" href="${escapeHtml(item.url)}" target="_blank" rel="noopener">Open in Gmail</a></td></tr>`
+            (item.url
+              ? `<td><a class="btn" href="${escapeHtml(item.url)}" target="_blank" rel="noopener">Open in Gmail</a></td></tr>`
+              : '<td>Search unavailable</td></tr>')
         )
         .join('');
       return (
@@ -364,6 +367,7 @@
       `<style>${reportCss}</style></head><body><h1>Gmail Top N Report</h1>` +
       `<div class="meta">Query: <code>${escapeHtml(summary.baseQuery)}</code> &middot; ` +
       `Scanned <strong>${summary.totalThreads}</strong> unique threads across <strong>${summary.pagesScanned}</strong> page(s) &middot; ` +
+      `Skipped rows: <strong>${summary.skippedRows}</strong> &middot; ` +
       `Unique senders: <strong>${summary.senders.length}</strong> &middot; ` +
       `Unique domains: <strong>${summary.domains.length}</strong> &middot; ` +
       `Unique subjects: <strong>${summary.subjects.length}</strong> &middot; ` +
@@ -406,7 +410,7 @@
             threadCount: rec.threadCount,
             pct: totalThreads > 0 ? (rec.threadCount / totalThreads) * 100 : 0,
             query,
-            url: buildGmailSearchUrl(originAndPath, query),
+            url: query ? buildGmailSearchUrl(originAndPath, query) : null,
           };
         });
 
@@ -503,6 +507,7 @@
       baseQuery,
       originAndPath,
       pagesScanned: opts.pagesScanned || 0,
+      skippedRows: opts.skippedRows || 0,
       generatedAt: opts.generatedAt || new Date().toISOString(),
       senders,
       domains,
@@ -805,6 +810,8 @@
     delayMs: 0,
     filterText: '',
     pagesScanned: 0,
+    skippedRows: 0,
+    viewChanged: false,
     startedAt: 0,
     finishedAt: 0,
     statusMessage: 'Ready. Go to Unread Inbox or scan your current Gmail view.',
@@ -828,6 +835,7 @@
         baseQuery: state.scannedBaseQuery,
         originAndPath: state.originAndPath,
         pagesScanned: state.pagesScanned,
+        skippedRows: state.skippedRows,
       });
     }
     return state.summary;
@@ -1346,6 +1354,14 @@
     triggerDownload(`${prefix}-${stamp}.${ext}`, content, mime);
   }
 
+  function getVisibleItems(summary, tab, view) {
+    const list = summary[view];
+    const filtered = state.filterText
+      ? list.filter((item) => tab.matches(item, state.filterText))
+      : list;
+    return filtered.slice(0, state.topN);
+  }
+
   // Footer button: runs `action(summary, tab, view)` once a scan has results and
   // shows the feedback message the action returns.
   function makeFooterBtn(label, title, action) {
@@ -1371,8 +1387,8 @@
         downloadDated('gmail-topn-report', 'html', buildStandaloneHtmlReport(s, state.topN), 'text/html;charset=utf-8');
         return 'Saved HTML';
       }),
-      makeFooterBtn('Copy TSV', 'Copy current tab as TSV for Google Sheets / Excel', async (s, _tab, view) => {
-        const ok = await copyToClipboard(formatTsv(s[view].slice(0, state.topN), view));
+      makeFooterBtn('Copy TSV', 'Copy current tab as TSV for Google Sheets / Excel', async (s, tab, view) => {
+        const ok = await copyToClipboard(formatTsv(getVisibleItems(s, tab, view), view));
         return ok ? 'Copied TSV!' : 'Copy failed';
       }),
       makeFooterBtn('JSON', 'Download complete JSON data', (s) => {
@@ -1412,14 +1428,29 @@
   // Rendering
   // ---------------------------------------------------------------------------
 
+  function checkScanView() {
+    if (
+      parseQueryFromHash(win.location.hash).baseQuery !== state.scannedBaseQuery ||
+      win.location.origin + win.location.pathname !== state.originAndPath
+    ) {
+      state.viewChanged = true;
+      state.stopped = true;
+    }
+    return !state.stopped;
+  }
+
   function refreshViewContext() {
+    if (state.scanning) checkScanView();
     const info = parseQueryFromHash(win.location.hash);
     if (!state.scanning && state.threads.size === 0) {
       state.scannedBaseQuery = info.baseQuery;
       state.originAndPath = win.location.origin + win.location.pathname;
       state.summary = null;
     }
-    const bannerText = `${info.isDefaultView ? 'Active' : 'Current'} view: ${info.baseQuery}`;
+    const bannerText = info.baseQuery
+      ? `${info.isDefaultView ? 'Active' : 'Current'} view: ${info.baseQuery}`
+      : 'Unsupported view. Open a Gmail search to scan.';
+    startBtn.disabled = !info.baseQuery;
     viewBannerText.textContent = bannerText;
     viewBannerText.title = bannerText;
     goUnreadBtn.style.display = info.isDefaultView ? 'none' : 'inline-block';
@@ -1432,6 +1463,7 @@
       `Pages: ${state.pagesScanned}`,
       `Unique threads: ${threadCountText()}`,
     ];
+    if (state.skippedRows) parts.push(`Skipped rows: ${state.skippedRows}`);
     if (state.threads.size > 0) {
       const summary = getSummary();
       parts.push(`Senders: ${summary.senders.length.toLocaleString()}`);
@@ -1487,12 +1519,7 @@
     }
 
     const tab = TAB_CONFIG[state.activeTab];
-    const list = getSummary()[state.activeTab];
-    const filtered = state.filterText
-      ? list.filter((item) => tab.matches(item, state.filterText))
-      : list;
-
-    const visibleItems = filtered.slice(0, state.topN);
+    const visibleItems = getVisibleItems(getSummary(), tab, state.activeTab);
     const maxCount = visibleItems.length > 0 ? visibleItems[0].threadCount : 1;
 
     if (visibleItems.length === 0) {
@@ -1524,7 +1551,8 @@
         'Open',
         { compact: true, title: `Open Gmail search: ${item.query} (Cmd/Ctrl+click for new tab)` },
         (e) => {
-          if (e.metaKey || e.ctrlKey) {
+          if (!item.url) return;
+          if (state.scanning || e.metaKey || e.ctrlKey) {
             win.open(item.url, '_blank', 'noopener');
           } else {
             win.location.hash = buildGmailSearchHash(item.query);
@@ -1532,6 +1560,13 @@
           showFeedback(`Opened ${tab.openedLabel(item)}`);
         }
       );
+
+      if (!item.url) {
+        openBtn.disabled = true;
+        openBtn.title = 'No searchable subject';
+        openBtn.style.cursor = 'default';
+        openBtn.style.opacity = '0.5';
+      }
 
       const primaryEl = el('div', {
         text: primaryText,
@@ -1641,59 +1676,56 @@
     return ids.join('|');
   }
 
-  function scanCurrentPage() {
+  function scanCurrentPage(seenPages, expectedFingerprint) {
     const rows = getVisibleThreadRows(doc, win);
+    const fingerprint = pageFingerprint(rows);
+    if (!rows.length) {
+      state.statusMessage = 'No email rows detected. Check the Gmail list and restart the scan.';
+      return null;
+    }
+    if (expectedFingerprint && fingerprint !== expectedFingerprint) {
+      state.statusMessage = 'Partial scan. Gmail rows changed before the page could be scanned.';
+      return null;
+    }
+    if (seenPages.has(fingerprint)) {
+      state.statusMessage = 'Partial scan. Gmail repeated a page.';
+      return null;
+    }
+    seenPages.add(fingerprint);
     for (const row of rows) {
       const parsed = extractThreadFromRow(row, state.ownEmail, win);
-      if (parsed && !state.threads.has(parsed.threadId)) {
+      if (!parsed) {
+        state.skippedRows += 1;
+      } else if (!state.threads.has(parsed.threadId)) {
         state.threads.set(parsed.threadId, parsed);
       }
     }
-    // Must use the same rule as waitForPageChange, or the two fingerprints can differ
-    // on an unchanged page and the scan moves on before Gmail has loaded the next one
-    return { rowCount: rows.length, fingerprint: pageFingerprint(rows) };
+    return fingerprint;
   }
 
-  async function waitForPageChange(prevFingerprint, prevRangeText, olderBtn) {
+  async function waitForPageChange(prevFingerprint, prevRangeText) {
     const start = Date.now();
-    const maxWaitMs = 15000;
-    let retriedClick = false;
+    let candidate = '';
 
-    while (Date.now() - start < maxWaitMs) {
-      if (state.stopped) return 'stopped';
-
+    // Gmail can update the counter and rows in either order. Never click again
+    // while a transition is pending, as a second click can skip a page.
+    while (Date.now() - start < 15000) {
       await sleep(180);
-
-      if (isGmailLoading(doc, win)) {
+      if (!checkScanView()) return null;
+      const range = getPageRangeText(doc, win);
+      if (isGmailLoading(doc, win) || (prevRangeText && (!range || range === prevRangeText))) {
+        candidate = '';
         continue;
       }
 
       const rows = getVisibleThreadRows(doc, win);
-      if (rows.length > 0) {
-        const currentFp = pageFingerprint(rows);
-        const currentRangeText = getPageRangeText(doc, win);
-
-        if (
-          currentFp &&
-          (currentFp !== prevFingerprint || (prevRangeText && currentRangeText && currentRangeText !== prevRangeText))
-        ) {
-          return 'ok';
-        }
+      const fingerprint = pageFingerprint(rows);
+      if (fingerprint && fingerprint !== prevFingerprint && fingerprint === candidate) {
+        return fingerprint;
       }
-
-      // Retry click once after 6 seconds in case Gmail ignored the initial click
-      if (!retriedClick && Date.now() - start > 6000) {
-        retriedClick = true;
-        const freshOlder = findOlderButton(doc, win);
-        if (freshOlder && !freshOlder.disabled) {
-          clickClosureButton(freshOlder.button, win);
-        } else if (olderBtn && !isButtonDisabled(olderBtn)) {
-          clickClosureButton(olderBtn, win);
-        }
-      }
+      candidate = fingerprint;
     }
-
-    return 'timeout';
+    return null;
   }
 
   function togglePause() {
@@ -1717,6 +1749,15 @@
     if (state.scanning) return;
 
     const viewInfo = parseQueryFromHash(win.location.hash);
+    if (!viewInfo.baseQuery || splitPageSuffix(win.location.hash).page > 1) {
+      state.statusMessage = 'Start on page 1 of a supported Gmail list or search.';
+      renderStatus();
+      return;
+    }
+    const seenPages = new Set();
+    let expectedFingerprint = null;
+    state.viewChanged = false;
+    state.skippedRows = 0;
     state.scannedBaseQuery = viewInfo.baseQuery;
     state.originAndPath = win.location.origin + win.location.pathname;
     state.ownEmail = detectOwnEmail(doc);
@@ -1739,16 +1780,11 @@
         while (state.paused && !state.stopped) {
           await sleep(250);
         }
-        if (state.stopped) break;
+        if (!checkScanView()) break;
 
         const rangeBefore = getPageRangeText(doc, win);
-        const pageResult = scanCurrentPage();
-
-        if (pageResult.rowCount === 0 && state.pagesScanned === 0) {
-          state.statusMessage =
-            'No email rows detected on this page. Make sure you are on a Gmail message list (e.g. in:inbox is:unread).';
-          break;
-        }
+        const fingerprint = scanCurrentPage(seenPages, expectedFingerprint);
+        if (fingerprint === null) break;
 
         state.pagesScanned += 1;
         state.summary = null;
@@ -1761,25 +1797,30 @@
           break;
         }
 
-        const older = findOlderButton(doc, win);
-        if (!older || older.disabled) {
-          state.statusMessage = `Scan complete! Analyzed ${threadCountText()} unique threads across ${state.pagesScanned} page(s).`;
+        let older = findOlderButton(doc, win);
+        for (let retry = 0; !older && retry < 5; retry++) {
+          await sleep(200);
+          while (state.paused && !state.stopped) {
+            await sleep(250);
+          }
+          if (!checkScanView()) break;
+          older = findOlderButton(doc, win);
+        }
+        if (state.stopped) break;
+        if (!older) {
+          state.statusMessage = 'Partial scan. Gmail pagination controls unavailable.';
+          break;
+        }
+        if (older.disabled) {
+          const result = state.skippedRows ? 'Partial scan.' : 'Scan complete!';
+          state.statusMessage = `${result} Analyzed ${threadCountText()} unique threads across ${state.pagesScanned} page(s).`;
           break;
         }
 
         clickClosureButton(older.button, win);
-
-        const waitRes = await waitForPageChange(
-          pageResult.fingerprint,
-          rangeBefore,
-          older.button
-        );
-
-        if (waitRes === 'stopped') {
-          break;
-        }
-        if (waitRes !== 'ok') {
-          state.statusMessage = `Stopped waiting for next page (reached end or Gmail stalled). Kept all ${threadCountText()} scanned threads.`;
+        expectedFingerprint = await waitForPageChange(fingerprint, rangeBefore);
+        if (!expectedFingerprint) {
+          state.statusMessage = 'Partial scan. Gmail did not load a stable new page.';
           break;
         }
 
@@ -1795,11 +1836,13 @@
       state.scanning = false;
       state.paused = false;
       state.finishedAt = Date.now();
-      if (state.stopped) {
+      if (state.viewChanged) {
+        state.statusMessage = 'Partial scan. Gmail view changed. Restart to scan the new view.';
+      } else if (state.stopped) {
         state.statusMessage = `Scan stopped early. Showing results from ${threadCountText()} threads across ${state.pagesScanned} page(s).`;
       }
       state.summary = null; // an error may have interrupted a page after it added threads
-      if (state.pagesScanned > 0) {
+      if (!state.viewChanged && state.pagesScanned > 0) {
         const firstPageHash = buildFirstPageHash(win.location.hash, state.pagesScanned);
         if (firstPageHash) {
           win.location.hash = firstPageHash;

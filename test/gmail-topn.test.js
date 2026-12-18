@@ -350,6 +350,170 @@ describe('Pagination detection & Closure button dispatch', () => {
   });
 });
 
+describe('Browser scanner', () => {
+  function row(id, email = 'a@example.com') {
+    return makeEl({
+      tag: 'tr',
+      classes: ['zA'],
+      children: [
+        makeEl({ attrs: { 'data-thread-id': id } }),
+        makeEl({ tag: 'span', attrs: { email } }),
+      ],
+    });
+  }
+
+  // Run the browser entry point with a virtual clock so even stalled scans finish quickly.
+  function setup(hash = '#inbox') {
+    const main = makeEl({ attrs: { role: 'main' }, children: [row('a')] });
+    const range = makeEl({ classes: ['Dj'], text: '1–1 of 2' });
+    const older = makeEl({ tag: 'button', attrs: { 'aria-label': 'Older' } });
+    const doc = makeDoc({ children: [main, range, older] });
+    const nodes = [];
+    doc.createElement = () => {
+      const node = {
+        style: {},
+        addEventListener(type, fn) { this[type] = fn; },
+        setAttribute(key, value) { this[key] = value; },
+        append() {},
+        appendChild() {},
+        replaceChildren() {},
+      };
+      nodes.push(node);
+      return node;
+    };
+    doc.body = doc.createElement();
+    let now = 0;
+    const window = {
+      ...mockWin,
+      document: doc,
+      location: { hostname: 'mail.google.com', origin: 'https://mail.google.com', pathname: '/mail/u/0/', hash },
+      innerWidth: 1200,
+      innerHeight: 900,
+      addEventListener(type, fn) { this[type] = fn; },
+      setTimeout(fn, ms) {
+        now += ms;
+        window.tick?.(now);
+        fn();
+      },
+    };
+    const source = fs.readFileSync(path.join(__dirname, '../gmail-topn.js'), 'utf8');
+    class FakeDate extends Date {
+      static now() {
+        return now;
+      }
+    }
+    vm.runInNewContext(source, { window, Date: FakeDate, console });
+    const find = (text) => nodes.find((n) => n.textContent?.startsWith(text));
+    return { api: window.__gmailTopN, window, main, range, older, find, nodes };
+  }
+
+  for (const first of ['counter', 'rows']) {
+    it(`waits for stable results with ${first} updating first`, async () => {
+      const { api, window, main, range, older, find } = setup();
+      older.dispatchEvent = (e) => {
+        if (e.type !== 'click') return;
+        window.location.hash = '#inbox/p2';
+        window.hashchange();
+        window.tick = (now) => {
+          if (first === 'counter' || now >= 540) range.textContent = '2–2 of 2';
+          if (first === 'rows' || now >= 540) main.children = [row('b')];
+          if (now >= 720) older.disabled = true;
+        };
+      };
+      await api.start();
+      assert.equal(api.getSummary().totalThreads, 2);
+      assert.equal(api.getSummary().pagesScanned, 2);
+      assert.ok(find('Scan complete'));
+    });
+  }
+
+  it('stops without a second click when only the counter changes', async () => {
+    const { api, range, older, find } = setup();
+    let clicks = 0;
+    older.dispatchEvent = (e) => {
+      if (e.type === 'click') clicks += 1;
+      range.textContent = '2–2 of 2';
+    };
+    await api.start();
+    assert.equal(clicks, 1);
+    assert.equal(api.getSummary().pagesScanned, 1);
+    assert.ok(find('Partial scan'));
+  });
+
+  it('detects a cycle back to the first page', async () => {
+    const { api, main, range, older, find } = setup();
+    older.dispatchEvent = (e) => {
+      if (e.type !== 'click') return;
+      const second = api.getSummary().pagesScanned === 1;
+      main.children = [row(second ? 'b' : 'a')];
+      range.textContent = second ? '2–2 of 2' : '1–1 of 2';
+      older.disabled = !second;
+    };
+    await api.start();
+    assert.equal(api.getSummary().pagesScanned, 2);
+    assert.ok(find('Partial scan. Gmail repeated'));
+  });
+
+  it('recovers a temporarily hidden toolbar and disables empty subject links', async () => {
+    const { api, window, older, find, nodes } = setup();
+    older.computedStyle.display = 'none';
+    older.disabled = true;
+    window.tick = () => {
+      older.computedStyle.display = 'block';
+    };
+    await api.start();
+    assert.ok(find('Scan complete'));
+    find('Top Subjects').click();
+    assert.equal(nodes.findLast((n) => n.textContent === 'Open').disabled, true);
+  });
+
+  it('reports missing pagination controls as partial', async () => {
+    const { api, older, find } = setup();
+    older.computedStyle.display = 'none';
+    await api.start();
+    assert.ok(find('Partial scan. Gmail pagination'));
+  });
+
+  it('preserves the new view when navigation interrupts a paused scan', async () => {
+    const { api, window, older, main, find } = setup();
+    older.dispatchEvent = (e) => {
+      if (e.type !== 'click') return;
+      api.pause();
+      window.location.hash = '#search/other/p3';
+      window.hashchange();
+      main.children = [row('other')];
+    };
+    await api.start();
+    assert.equal(window.location.hash, '#search/other/p3');
+    assert.equal(api.getSummary().totalThreads, 1);
+    assert.ok(find('Partial scan. Gmail view changed'));
+  });
+
+  it('blocks unsupported views and later pages even from the console', async () => {
+    for (const hash of ['#trash', '#search/', '#inbox/p5']) {
+      const { api, find } = setup(hash);
+      await api.start();
+      assert.equal(api.getSummary().pagesScanned, 0);
+      assert.ok(find('Start on page 1'));
+    }
+  });
+
+  it('counts skipped rows and copies only filtered results', async () => {
+    const { api, window, nodes, main, older, find } = setup();
+    older.disabled = true;
+    main.children.push(row('b', 'b@example.com'), row('c', ''));
+    await api.start();
+    assert.equal(api.getSummary().skippedRows, 1);
+    assert.ok(find('Partial scan'));
+    let copied;
+    window.navigator = { clipboard: { writeText(text) { copied = text; } } };
+    nodes.find((n) => n.type === 'search').input({ target: { value: 'b@' } });
+    await find('Copy TSV').click();
+    assert.match(copied, /b@example.com/);
+    assert.doesNotMatch(copied, /a@example.com/);
+  });
+});
+
 describe('Aggregation, deduplication & exports', () => {
   it('ranks top senders, domains, and normalized subjects with dominant casing', () => {
     const threads = new Map();
@@ -412,7 +576,11 @@ describe('Aggregation, deduplication & exports', () => {
     const emptySubj = summary.subjects.find((s) => s.isEmpty);
     assert.ok(emptySubj);
     assert.equal(emptySubj.subject, '(no subject)');
-    assert.equal(emptySubj.query, 'in:inbox is:unread');
+    assert.equal(emptySubj.query, null);
+    assert.equal(emptySubj.url, null);
+    const html = gts.buildStandaloneHtmlReport(summary, 10);
+    assert.match(html, /Search unavailable/);
+    assert.doesNotMatch(html, /href="[^"]*is%3Aunread"/);
   });
 
   it('normalizes subjects and builds safe Gmail subject search queries', () => {
@@ -432,7 +600,7 @@ describe('Aggregation, deduplication & exports', () => {
     );
     assert.equal(
       gts.buildSubjectQuery('in:inbox is:unread', '(no subject)', true),
-      'in:inbox is:unread'
+      null
     );
   });
 
@@ -454,6 +622,14 @@ describe('Aggregation, deduplication & exports', () => {
     assert.equal(gts.escapeCsvCell('Hello, "World"'), '"Hello, ""World"""');
     assert.equal(gts.escapeCsvCell('=HYPERLINK("http://evil")'), '"\'=HYPERLINK(""http://evil"")"');
     assert.equal(gts.escapeCsvCell('+123'), "'+123");
+  });
+
+  it('neutralizes spreadsheet formulas in TSV names and subjects', () => {
+    const summary = gts.aggregateResults(new Map([
+      ['t1', { subject: '=1+1', senders: [{ email: 'a@example.com', name: '+123' }] }],
+    ]));
+    assert.ok(gts.formatTsv(summary.senders, 'senders').includes("\t'+123\t"));
+    assert.ok(gts.formatTsv(summary.subjects, 'subjects').includes("\t'=1+1\t"));
   });
 
   it('generates valid CSV, TSV, and HTML reports including Top Subjects', () => {
