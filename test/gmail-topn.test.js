@@ -826,6 +826,9 @@ describe('Bookmarklet compactor & builder', () => {
       { ...ctx.res },
       { a: 1, bLen: 2, s1: 1, s2: 2, sum: 3, fn: 6, n: 7, m: 1, asi: 30 }
     );
+
+    // Skipped `const` across a newline must still chain subsequent `const` merges
+    assert.equal(bookmarklet.compactJs('const x = 1;\nconst\n  y = 2;\nconst z = 3;'), 'const x=1,y=2,z=3;');
   });
 
   it('mangleLocals safely shortens local bindings without breaking properties, shorthands, destructuring, or globals', () => {

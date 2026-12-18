@@ -296,24 +296,25 @@
     const parenStack = [0];
     const bracketStack = [0];
     let stmtStart = true;
+    let prevEmittedIdx = -1;
+    let prevEmittedText = '';
     for (let k = 0; k < nonWs.length; k++) {
       const idx = nonWs[k];
       if (skipIdx.has(idx)) continue;
       const t = tokens[idx];
       const top = declStack.length - 1;
 
-      // If an ASI-relevant newline separates the previous token from this one at statement level,
+      // If an ASI-relevant newline separates the previous emitted token from this one at statement level,
       // any prior declaration may have ended without a semicolon.
-      if (k > 0 && parenStack[top] === 0 && bracketStack[top] === 0 && declStack[top]) {
-        const prevIdx = nonWs[k - 1];
+      if (prevEmittedIdx >= 0 && parenStack[top] === 0 && bracketStack[top] === 0 && declStack[top]) {
         let hadNl = false;
-        for (let j = prevIdx + 1; j < idx; j++) {
+        for (let j = prevEmittedIdx + 1; j < idx; j++) {
           if (tokens[j].type === 'ws' && tokens[j].hasNewline) {
             hadNl = true;
             break;
           }
         }
-        if (hadNl && !canDropNewlineBetween(tokens[prevIdx].value, t.value[0] || '')) {
+        if (hadNl && !canDropNewlineBetween(prevEmittedText, t.value[0] || '')) {
           declStack[top] = null;
           stmtStart = true;
         }
@@ -367,21 +368,23 @@
         } else {
           stmtStart = false;
         }
-        continue;
+      } else {
+        const nextTok = k + 1 < nonWs.length ? tokens[nonWs[k + 1]] : null;
+        if (
+          t.type === 'ident' &&
+          stmtStart &&
+          parenStack[top] === 0 &&
+          bracketStack[top] === 0 &&
+          (t.value === 'const' || t.value === 'let') &&
+          !(nextTok && nextTok.type === 'punct' && nextTok.value === ':')
+        ) {
+          declStack[top] = t.value;
+        }
+        stmtStart = false;
       }
 
-      const nextTok = k + 1 < nonWs.length ? tokens[nonWs[k + 1]] : null;
-      if (
-        t.type === 'ident' &&
-        stmtStart &&
-        parenStack[top] === 0 &&
-        bracketStack[top] === 0 &&
-        (t.value === 'const' || t.value === 'let') &&
-        !(nextTok && nextTok.type === 'punct' && nextTok.value === ':')
-      ) {
-        declStack[top] = t.value;
-      }
-      stmtStart = false;
+      prevEmittedIdx = idx;
+      prevEmittedText = replaceIdx.has(idx) ? replaceIdx.get(idx) : t.value;
     }
 
     let out = '';
