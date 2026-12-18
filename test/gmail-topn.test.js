@@ -788,6 +788,46 @@ describe('Bookmarklet compactor & builder', () => {
     assert.deepEqual({ ...ctx.res }, { div1: 10, div2: 6, s1: '1', s2: '2' });
   });
 
+  it('compacts trailing commas, operator newlines, arrow parens, and adjacent decls safely', () => {
+    const sample = [
+      'const a = { k: 1, };',
+      'const b = [1, 2, ];',
+      'const sparse1 = [,];',
+      'const sparse2 = [1,,];',
+      'const sum = 1 +',
+      '  2;',
+      'const fn = (x) => x * 2;',
+      'const afn = async (x) => x + 1;',
+      'let n = 1;',
+      'let m = 2;',
+      'n++',
+      'm--',
+      'const asi1 = 10',
+      'n += 5;',
+      'const asi2 = 20;',
+    ].join('\n');
+
+    const compacted = bookmarklet.compactJs(sample);
+    assert.ok(compacted.includes('{k:1}'));
+    assert.ok(compacted.includes('[1,2]'));
+    assert.ok(compacted.includes('[,]'));
+    assert.ok(compacted.includes('[1,,]'));
+    assert.ok(compacted.includes('fn=x=>x*2'));
+    assert.ok(compacted.includes('afn=async(x)=>x+1'));
+    assert.ok(compacted.includes('let n=1,m=2;'));
+
+    const ctx = vm.createContext({});
+    vm.runInContext(
+      compacted +
+        '\nthis.res = { a: a.k, bLen: b.length, s1: sparse1.length, s2: sparse2.length, sum, fn: fn(3), n, m, asi: asi1 + asi2 };',
+      ctx
+    );
+    assert.deepEqual(
+      { ...ctx.res },
+      { a: 1, bLen: 2, s1: 1, s2: 2, sum: 3, fn: 6, n: 7, m: 1, asi: 30 }
+    );
+  });
+
   it('builds a valid, self-contained bookmarklet URI from gmail-topn.js under 64 KB', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', 'gmail-topn.js'), 'utf8');
     const url = bookmarklet.buildBookmarkletUrl(src);
