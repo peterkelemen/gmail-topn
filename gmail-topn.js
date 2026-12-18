@@ -1430,8 +1430,6 @@
 
   function renderStatus() {
     statusLine.textContent = state.statusMessage;
-    const endTs = state.scanning ? Date.now() : state.finishedAt || Date.now();
-    const elapsedSec = state.startedAt ? Math.max(0, Math.round((endTs - state.startedAt) / 1000)) : 0;
     const parts = [
       `Pages: ${state.pagesScanned}`,
       `Unique threads: ${threadCountText()}`,
@@ -1453,6 +1451,8 @@
       }
     }
     if (state.startedAt) {
+      const endTs = state.scanning ? Date.now() : state.finishedAt || Date.now();
+      const elapsedSec = Math.max(0, Math.round((endTs - state.startedAt) / 1000));
       parts.push(`Elapsed: ${elapsedSec}s`);
     }
     metricsLine.textContent = parts.join('  ·  ');
