@@ -888,6 +888,18 @@
   // Build Floating UI Panel
   // ---------------------------------------------------------------------------
 
+  // Panel palette: colors used in more than one place (one-off accents stay inline)
+  const COLORS = {
+    blue: '#1a73e8',
+    white: '#ffffff',
+    text: '#1f2937',
+    textStrong: '#111827',
+    textLabel: '#374151',
+    textMuted: '#6b7280',
+    border: '#d1d5db',
+    divider: '#e5e7eb',
+    subtleBg: '#f3f4f6',
+  };
   const TRUNCATE_STYLE = {
     whiteSpace: 'nowrap',
     overflow: 'hidden',
@@ -924,9 +936,9 @@
       maxHeight: `calc(100vh - ${VIEWPORT_MARGIN}px)`,
       display: 'flex',
       flexDirection: 'column',
-      background: '#ffffff',
-      color: '#1f2937',
-      border: '1px solid #d1d5db',
+      background: COLORS.white,
+      color: COLORS.text,
+      border: `1px solid ${COLORS.border}`,
       borderRadius: '12px',
       boxShadow: '0 12px 32px rgba(0, 0, 0, 0.22)',
       fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
@@ -1030,8 +1042,8 @@
       right: '20px',
       bottom: '20px',
       padding: '10px 16px',
-      background: '#1a73e8',
-      color: '#ffffff',
+      background: COLORS.blue,
+      color: COLORS.white,
       border: 'none',
       borderRadius: '999px',
       boxShadow: '0 6px 18px rgba(26, 115, 232, 0.4)',
@@ -1062,9 +1074,9 @@
 
   function makeBtn(label, opts, onClick) {
     const o = opts || {};
-    const bg = o.primary ? '#1a73e8' : o.danger ? '#dc2626' : o.subtle ? '#f3f4f6' : '#ffffff';
-    const fg = o.primary || o.danger ? '#ffffff' : '#1f2937';
-    const border = o.primary || o.danger ? 'none' : '1px solid #d1d5db';
+    const bg = o.primary ? COLORS.blue : o.danger ? '#dc2626' : o.subtle ? COLORS.subtleBg : COLORS.white;
+    const fg = o.primary || o.danger ? COLORS.white : COLORS.text;
+    const border = o.primary || o.danger ? 'none' : `1px solid ${COLORS.border}`;
     return el('button', {
       type: 'button',
       text: label,
@@ -1087,7 +1099,7 @@
   // Header
   const headerTitle = el('div', {
     text: 'Gmail Top N',
-    style: { fontWeight: '700', fontSize: '14px', color: '#ffffff' },
+    style: { fontWeight: '700', fontSize: '14px', color: COLORS.white },
   });
   const headerSubtitle = el('div', {
     text: '100% local · Advanced Protection compatible',
@@ -1099,7 +1111,7 @@
     title: 'Collapse to pill while you clean up emails',
     style: {
       background: 'rgba(255,255,255,0.18)',
-      color: '#ffffff',
+      color: COLORS.white,
       border: 'none',
       borderRadius: '6px',
       padding: '4px 9px',
@@ -1114,7 +1126,7 @@
     title: 'Close panel',
     style: {
       background: 'transparent',
-      color: '#ffffff',
+      color: COLORS.white,
       border: 'none',
       fontSize: '15px',
       cursor: 'pointer',
@@ -1135,8 +1147,8 @@
         ...FLEX_ROW,
         justifyContent: 'space-between',
         padding: '10px 14px 10px 22px',
-        background: '#1a73e8',
-        color: '#ffffff',
+        background: COLORS.blue,
+        color: COLORS.white,
         gap: '8px',
         flexShrink: '0',
       },
@@ -1202,7 +1214,7 @@
       style: {
         width: opts.width || '56px',
         padding: '3px 6px',
-        border: '1px solid #d1d5db',
+        border: `1px solid ${COLORS.border}`,
         borderRadius: '5px',
         fontSize: '12px',
       },
@@ -1264,11 +1276,11 @@
         justifyContent: 'space-between',
         gap: '8px',
         padding: '10px 14px',
-        borderBottom: '1px solid #e5e7eb',
+        borderBottom: `1px solid ${COLORS.divider}`,
       },
     },
     [
-      el('div', { style: { ...FLEX_ROW, gap: '10px', flexWrap: 'wrap', fontSize: '12px', color: '#374151' } }, [
+      el('div', { style: { ...FLEX_ROW, gap: '10px', flexWrap: 'wrap', fontSize: '12px', color: COLORS.textLabel } }, [
         makeLabeledControl('Top N:', topNInput),
         makeLabeledControl('Max pages (0=all):', maxPagesInput),
         makeLabeledControl('Delay ms:', delayInput),
@@ -1279,18 +1291,18 @@
 
   // Status bar
   const statusLine = el('div', {
-    style: { fontSize: '12px', color: '#374151', fontWeight: '500' },
+    style: { fontSize: '12px', color: COLORS.textLabel, fontWeight: '500' },
   });
   const metricsLine = el('div', {
-    style: { fontSize: '11.5px', color: '#6b7280', marginTop: '2px' },
+    style: { fontSize: '11.5px', color: COLORS.textMuted, marginTop: '2px' },
   });
   const statusBar = el(
     'div',
     {
       style: {
         padding: '8px 14px',
-        borderBottom: '1px solid #e5e7eb',
-        background: '#ffffff',
+        borderBottom: `1px solid ${COLORS.divider}`,
+        background: COLORS.white,
         flexShrink: '0',
       },
     },
@@ -1349,7 +1361,7 @@
       flex: '1',
       minWidth: '120px',
       padding: '4px 8px',
-      border: '1px solid #d1d5db',
+      border: `1px solid ${COLORS.border}`,
       borderRadius: '6px',
       fontSize: '12px',
     },
@@ -1361,7 +1373,7 @@
 
   const tabsBar = el(
     'div',
-    { style: { ...BAR_BASE_STYLE, borderBottom: '1px solid #e5e7eb' } },
+    { style: { ...BAR_BASE_STYLE, borderBottom: `1px solid ${COLORS.divider}` } },
     [...Object.values(tabButtons), filterInput]
   );
 
@@ -1372,7 +1384,7 @@
       overflowY: 'auto',
       padding: '6px 14px',
       minHeight: '80px',
-      background: '#ffffff',
+      background: COLORS.white,
     },
   });
 
@@ -1408,7 +1420,7 @@
 
   const footer = el(
     'div',
-    { style: { ...BAR_BASE_STYLE, padding: '9px 14px', borderTop: '1px solid #e5e7eb' } },
+    { style: { ...BAR_BASE_STYLE, padding: '9px 14px', borderTop: `1px solid ${COLORS.divider}` } },
     [
       makeFooterBtn('CSV', 'Download current tab as CSV', (s, tab, view) => {
         downloadDated(tab.csvPrefix, 'csv', formatCsv(tab.getList(s), view), 'text/csv;charset=utf-8');
@@ -1506,9 +1518,9 @@
   }
 
   function styleTabButton(btn, active) {
-    btn.style.background = active ? '#1a73e8' : '#ffffff';
-    btn.style.color = active ? '#ffffff' : '#374151';
-    btn.style.border = active ? '1px solid #1a73e8' : '1px solid #d1d5db';
+    btn.style.background = active ? COLORS.blue : COLORS.white;
+    btn.style.color = active ? COLORS.white : COLORS.textLabel;
+    btn.style.border = active ? `1px solid ${COLORS.blue}` : `1px solid ${COLORS.border}`;
   }
 
   function renderResults() {
@@ -1522,7 +1534,7 @@
       resultsContainer.appendChild(
         el('div', {
           text: 'No threads scanned yet. Tip: Set Gmail Settings → Maximum page size to 100 conversations per page for 2× faster scanning.',
-          style: { color: '#6b7280', padding: '18px 4px', lineHeight: '1.5', fontSize: '12.5px' },
+          style: { color: COLORS.textMuted, padding: '18px 4px', lineHeight: '1.5', fontSize: '12.5px' },
         })
       );
       return;
@@ -1541,7 +1553,7 @@
       resultsContainer.appendChild(
         el('div', {
           text: 'No results match your filter.',
-          style: { color: '#6b7280', padding: '18px 4px' },
+          style: { color: COLORS.textMuted, padding: '18px 4px' },
         })
       );
       return;
@@ -1582,7 +1594,7 @@
           ...TRUNCATE_STYLE,
           fontWeight: '600',
           fontSize: '12.5px',
-          color: '#111827',
+          color: COLORS.textStrong,
           textDecoration: isDone ? 'line-through' : 'none',
         },
       });
@@ -1595,7 +1607,7 @@
             alignItems: 'flex-start',
             gap: '8px',
             padding: '7px 4px',
-            borderBottom: '1px solid #f3f4f6',
+            borderBottom: `1px solid ${COLORS.subtleBg}`,
             opacity: isDone ? '0.45' : '1',
           },
         },
@@ -1603,21 +1615,21 @@
           checkbox,
           el('div', {
             text: `#${item.rank}`,
-            style: { width: '28px', color: '#6b7280', fontSize: '11.5px', paddingTop: '2px', flexShrink: '0' },
+            style: { width: '28px', color: COLORS.textMuted, fontSize: '11.5px', paddingTop: '2px', flexShrink: '0' },
           }),
           el('div', { style: { flex: '1', minWidth: '0' } }, [
             primaryEl,
             el('div', {
               text: secondaryText,
               title: secondaryText,
-              style: { ...TRUNCATE_STYLE, fontSize: '11px', color: '#6b7280' },
+              style: { ...TRUNCATE_STYLE, fontSize: '11px', color: COLORS.textMuted },
             }),
             el(
               'div',
               {
                 style: {
                   height: '4px',
-                  background: '#e5e7eb',
+                  background: COLORS.divider,
                   borderRadius: '2px',
                   marginTop: '4px',
                   overflow: 'hidden',
@@ -1628,7 +1640,7 @@
                   style: {
                     width: `${barWidth}%`,
                     height: '100%',
-                    background: '#1a73e8',
+                    background: COLORS.blue,
                     borderRadius: '2px',
                   },
                 }),
@@ -1641,11 +1653,11 @@
             [
               el('div', {
                 text: item.threadCount.toLocaleString(),
-                style: { fontWeight: '700', fontSize: '13px', color: '#111827' },
+                style: { fontWeight: '700', fontSize: '13px', color: COLORS.textStrong },
               }),
               el('div', {
                 text: `${item.pct.toFixed(1)}%`,
-                style: { fontSize: '11px', color: '#6b7280' },
+                style: { fontSize: '11px', color: COLORS.textMuted },
               }),
             ]
           ),
