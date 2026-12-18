@@ -1670,23 +1670,26 @@
   // Scanner Loop
   // ---------------------------------------------------------------------------
 
+  // Identifies which threads a page shows; compared to detect when Gmail has loaded the next page.
+  // Prefers Gmail's thread ID attribute so most rows need no full parse.
+  function pageFingerprint(rows) {
+    const ids = [];
+    for (const row of rows) {
+      const id = getDirectRowThreadId(row) || extractThreadFromRow(row, state.ownEmail, win)?.threadId;
+      if (id) ids.push(id);
+    }
+    return ids.join('|');
+  }
+
   function scanCurrentPage() {
     const rows = getVisibleThreadRows(doc, win);
-    const ids = [];
-
     for (const row of rows) {
       const parsed = extractThreadFromRow(row, state.ownEmail, win);
-      if (!parsed) continue;
-      ids.push(parsed.threadId);
-      if (!state.threads.has(parsed.threadId)) {
+      if (parsed && !state.threads.has(parsed.threadId)) {
         state.threads.set(parsed.threadId, parsed);
       }
     }
-
-    return {
-      rowCount: rows.length,
-      fingerprint: ids.join('|'),
-    };
+    return { rowCount: rows.length, fingerprint: pageFingerprint(rows) };
   }
 
   async function waitForPageChange(prevFingerprint, prevRangeText, olderBtn) {
@@ -1705,17 +1708,7 @@
 
       const rows = getVisibleThreadRows(doc, win);
       if (rows.length > 0) {
-        const currentIds = [];
-        for (const r of rows) {
-          const directId = getDirectRowThreadId(r);
-          if (directId) {
-            currentIds.push(directId);
-          } else {
-            const parsed = extractThreadFromRow(r, state.ownEmail, win);
-            if (parsed) currentIds.push(parsed.threadId);
-          }
-        }
-        const currentFp = currentIds.join('|');
+        const currentFp = pageFingerprint(rows);
         const currentRange = extractPageRangeInfo(doc, win);
         const currentRangeText = currentRange ? currentRange.text : '';
 
