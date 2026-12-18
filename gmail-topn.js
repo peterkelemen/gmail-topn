@@ -216,7 +216,7 @@
   }
 
   function escapeCsvCell(value) {
-    let str = value === null || value === undefined ? '' : String(value);
+    let str = String(value ?? '');
     // Neutralize spreadsheet formula injection when opened in Excel/Sheets
     if (/^[=+\-@\t\r]/.test(str)) {
       str = "'" + str;
