@@ -1407,10 +1407,12 @@
     style: { fontSize: '11px', color: '#059669', marginLeft: 'auto' },
   });
 
+  let feedbackTimer = 0;
   function showFeedback(msg) {
     exportFeedback.textContent = msg;
-    win.setTimeout(() => {
-      if (exportFeedback.textContent === msg) exportFeedback.textContent = '';
+    win.clearTimeout(feedbackTimer);
+    feedbackTimer = win.setTimeout(() => {
+      exportFeedback.textContent = '';
     }, 3000);
   }
 
