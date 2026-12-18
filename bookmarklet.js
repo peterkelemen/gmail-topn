@@ -258,11 +258,15 @@
     );
   }
 
-  function emitCompacted(tokens, renameMap) {
+  function getNonWsIndices(tokens) {
     const nonWs = [];
     for (let i = 0; i < tokens.length; i++) {
       if (tokens[i].type !== 'ws') nonWs.push(i);
     }
+    return nonWs;
+  }
+
+  function emitCompacted(tokens, renameMap, nonWs = getNonWsIndices(tokens)) {
 
     // 1. Drop redundant parens around single-identifier arrow params: (x)=> -> x=>
     //    Only after safe delimiters (never after `async`/`return` where a space costs more).
@@ -463,11 +467,7 @@
    * lexical-scope check. Conservatively excludes property names, object shorthands,
    * destructured object keys, methods, globals, and any identifier with an unbound reference.
    */
-  function buildLocalRenameMap(tokens) {
-    const nonWs = [];
-    for (let i = 0; i < tokens.length; i++) {
-      if (tokens[i].type !== 'ws') nonWs.push(i);
-    }
+  function buildLocalRenameMap(tokens, nonWs = getNonWsIndices(tokens)) {
 
     // Bail out on dynamic scope or ES module syntax
     for (let k = 0; k < nonWs.length; k++) {
@@ -532,7 +532,12 @@
 
     // Attach header (...) of function / arrow / catch / for to their body's `{` scope
     const parenHeaderScope = new Map();
+    const parenEndScopes = new Set();
     const fnNameBodyScope = new Map();
+    function attachParenScope(openK, closeK, scopeId, isFor) {
+      parenHeaderScope.set(openK, { closeK, scopeId, isFor });
+      parenEndScopes.add(closeK);
+    }
     for (let k = 0; k < nonWs.length; k++) {
       const t = tokens[nonWs[k]];
       if (t.type !== 'punct' || t.value !== '(') continue;
@@ -550,9 +555,9 @@
           prev.type === 'ident' &&
           (prev.value === 'function' || prev.value === 'catch' || prev.value === 'for')
         ) {
-          parenHeaderScope.set(k, { closeK, scopeId: sid, isFor: prev.value === 'for' });
+          attachParenScope(k, closeK, sid, prev.value === 'for');
         } else if (prev && prev.type === 'ident' && prev2 && prev2.type === 'ident' && prev2.value === 'function') {
-          parenHeaderScope.set(k, { closeK, scopeId: sid, isFor: false });
+          attachParenScope(k, closeK, sid, false);
           fnNameBodyScope.set(k - 1, sid);
         }
       } else if (
@@ -563,7 +568,20 @@
         after2.type === 'punct' &&
         after2.value === '{'
       ) {
-        parenHeaderScope.set(k, { closeK, scopeId: braceScopeId.get(closeK + 2), isFor: false });
+        attachParenScope(k, closeK, braceScopeId.get(closeK + 2), false);
+      }
+    }
+
+    function stepScopeStack(tok, k, scopeStack) {
+      if (tok.value === '(') {
+        const hdr = parenHeaderScope.get(k);
+        if (hdr) scopeStack.push(hdr.scopeId);
+      } else if (tok.value === ')') {
+        if (parenEndScopes.has(k)) scopeStack.pop();
+      } else if (tok.value === '{') {
+        scopeStack.push(braceScopeId.get(k));
+      } else if (tok.value === '}') {
+        if (scopeStack.length > 1) scopeStack.pop();
       }
     }
 
@@ -584,49 +602,38 @@
     // Pass 1: collect declarations, forbidden positions, and usage counts
     const scopeStack = [0];
     const delimStack = [];
-    const parenEndScopes = new Map();
     for (let k = 0; k < nonWs.length; k++) {
       const tok = tokens[nonWs[k]];
       const curScope = scopeStack[scopeStack.length - 1];
 
       if (tok.type === 'punct') {
+        stepScopeStack(tok, k, scopeStack);
         if (tok.value === '(') {
           delimStack.push('(');
           const hdr = parenHeaderScope.get(k);
-          if (hdr) {
-            scopeStack.push(hdr.scopeId);
-            parenEndScopes.set(hdr.closeK, true);
-            if (!hdr.isFor) {
-              for (const p of collectSimpleBindings(k, hdr.closeK)) {
-                addDecl(p, hdr.scopeId);
+          if (hdr && !hdr.isFor) {
+            for (const p of collectSimpleBindings(k, hdr.closeK)) {
+              addDecl(p, hdr.scopeId);
+            }
+          }
+        } else if (tok.value === '{' || tok.value === '[') {
+          delimStack.push(tok.value);
+          if (tok.value === '[') {
+            const prev = k > 0 ? tokens[nonWs[k - 1]] : null;
+            if (
+              prev &&
+              prev.type === 'ident' &&
+              (prev.value === 'const' || prev.value === 'let' || prev.value === 'var')
+            ) {
+              const closeK = matchClose.get(k);
+              if (closeK !== undefined) {
+                for (const p of collectSimpleBindings(k, closeK)) {
+                  addDecl(p, curScope);
+                }
               }
             }
           }
-        } else if (tok.value === ')') {
-          delimStack.pop();
-          if (parenEndScopes.get(k)) scopeStack.pop();
-        } else if (tok.value === '{') {
-          delimStack.push('{');
-          scopeStack.push(braceScopeId.get(k));
-        } else if (tok.value === '}') {
-          delimStack.pop();
-          if (scopeStack.length > 1) scopeStack.pop();
-        } else if (tok.value === '[') {
-          delimStack.push('[');
-          const prev = k > 0 ? tokens[nonWs[k - 1]] : null;
-          if (
-            prev &&
-            prev.type === 'ident' &&
-            (prev.value === 'const' || prev.value === 'let' || prev.value === 'var')
-          ) {
-            const closeK = matchClose.get(k);
-            if (closeK !== undefined) {
-              for (const p of collectSimpleBindings(k, closeK)) {
-                addDecl(p, curScope);
-              }
-            }
-          }
-        } else if (tok.value === ']') {
+        } else if (tok.value === ')' || tok.value === '}' || tok.value === ']') {
           delimStack.pop();
         }
         continue;
@@ -701,16 +708,7 @@
     for (let k = 0; k < nonWs.length; k++) {
       const tok = tokens[nonWs[k]];
       if (tok.type === 'punct') {
-        if (tok.value === '(') {
-          const hdr = parenHeaderScope.get(k);
-          if (hdr) scopeStack.push(hdr.scopeId);
-        } else if (tok.value === ')') {
-          if (parenEndScopes.get(k)) scopeStack.pop();
-        } else if (tok.value === '{') {
-          scopeStack.push(braceScopeId.get(k));
-        } else if (tok.value === '}') {
-          if (scopeStack.length > 1) scopeStack.pop();
-        }
+        stepScopeStack(tok, k, scopeStack);
         continue;
       }
       if (tok.type !== 'ident') continue;
@@ -765,7 +763,8 @@
   function mangleLocals(source) {
     if (typeof source !== 'string') return '';
     const tokens = tokenizeJs(source);
-    return emitCompacted(tokens, buildLocalRenameMap(tokens));
+    const nonWs = getNonWsIndices(tokens);
+    return emitCompacted(tokens, buildLocalRenameMap(tokens, nonWs), nonWs);
   }
 
   /**
