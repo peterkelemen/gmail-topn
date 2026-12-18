@@ -185,8 +185,9 @@
   }
 
   function buildSubjectQuery(baseQuery, subject, isEmpty) {
+    if (isEmpty) return appendClause(baseQuery, '');
     // Strip embedded double quotes so Gmail's subject:"..." phrase stays valid
-    const safeSubject = isEmpty ? '' : collapseWhitespace((subject || '').replace(/"+/g, ' '));
+    const safeSubject = collapseWhitespace((subject || '').replace(/"+/g, ' '));
     const isPlaceholder = !safeSubject || safeSubject.toLowerCase() === '(no subject)';
     return appendClause(baseQuery, isPlaceholder ? '' : `subject:"${safeSubject}"`);
   }
@@ -581,7 +582,7 @@
     if (rows.length > 0) return rows;
 
     // Fallback: ARIA / structural rows that contain a sender email span
-    return visibleAll(container, 'table[role="grid"] tbody tr, tbody tr', win).filter(
+    return visibleAll(container, 'tbody tr', win).filter(
       (r) => r.querySelector('span[email], [data-hovercard-id*="@"]') !== null
     );
   }
@@ -1232,7 +1233,10 @@
       },
       onChange: (e) => {
         const val = parseInt(e.target.value, 10);
-        opts.onChange(Number.isFinite(val) && val >= opts.min ? val : opts.fallback);
+        const clamped =
+          Number.isFinite(val) && val >= opts.min ? Math.min(val, opts.max) : opts.fallback;
+        e.target.value = String(clamped);
+        opts.onChange(clamped);
       },
     });
   }
@@ -1705,7 +1709,7 @@
         const freshOlder = findOlderButton(doc, win);
         if (freshOlder && !freshOlder.disabled) {
           clickClosureButton(freshOlder.button, win);
-        } else if (olderBtn && !isButtonDisabled(olderBtn)) {
+        } else if (!freshOlder && olderBtn && !isButtonDisabled(olderBtn)) {
           clickClosureButton(olderBtn, win);
         }
       }
