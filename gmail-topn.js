@@ -816,6 +816,7 @@
     threads: new Map(),
     doneKeys: new Set(),
     summary: null, // cached aggregate; set to null whenever threads or scan metadata change
+    lastRangeText: '',
   };
 
   function getSummary() {
@@ -1438,7 +1439,11 @@
       parts.push(`Subjects: ${summary.subjects.length.toLocaleString()}`);
     }
     if (state.scanning || state.pagesScanned === 0) {
-      const rangeText = getPageRangeText(doc, win);
+      const liveRange = getPageRangeText(doc, win);
+      if (liveRange) {
+        state.lastRangeText = liveRange;
+      }
+      const rangeText = state.scanning ? state.lastRangeText : liveRange;
       if (rangeText) {
         parts.push(`Gmail view: ${rangeText}`);
       }
@@ -1713,6 +1718,7 @@
     state.threads.clear();
     state.doneKeys.clear();
     state.summary = null;
+    state.lastRangeText = '';
     state.pagesScanned = 0;
     state.startedAt = Date.now();
     state.finishedAt = 0;
@@ -1773,6 +1779,7 @@
         }
 
         if (state.delayMs > 0) {
+          renderStatus();
           await sleep(state.delayMs);
         }
       }
