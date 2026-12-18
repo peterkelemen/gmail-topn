@@ -1451,8 +1451,9 @@
       }
     }
     if (state.startedAt) {
-      const endTs = state.scanning ? Date.now() : state.finishedAt || Date.now();
-      const elapsedSec = Math.max(0, Math.round((endTs - state.startedAt) / 1000));
+      // finishedAt stays 0 while a scan runs, so this measures up to now until the scan ends
+      const endTs = state.finishedAt || Date.now();
+      const elapsedSec = Math.round((endTs - state.startedAt) / 1000);
       parts.push(`Elapsed: ${elapsedSec}s`);
     }
     metricsLine.textContent = parts.join('  ·  ');
