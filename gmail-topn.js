@@ -63,9 +63,12 @@
     return atIndex >= 0 ? normalized.slice(atIndex + 1) : '';
   }
 
+  function collapseWhitespace(str) {
+    return typeof str === 'string' ? str.replace(/\s+/g, ' ').trim() : '';
+  }
+
   function sanitizeDisplayName(name, email) {
-    if (typeof name !== 'string') return '';
-    const cleaned = name.replace(/\s+/g, ' ').trim();
+    const cleaned = collapseWhitespace(name);
     if (!cleaned) return '';
     const lower = cleaned.toLowerCase();
     if (lower === 'me' || lower === email) return '';
@@ -73,7 +76,7 @@
   }
 
   function normalizeSubject(raw) {
-    const collapsed = typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim() : '';
+    const collapsed = collapseWhitespace(raw);
     const stripped = collapsed.replace(/^((re|fwd|fw)\s*:\s*)+/i, '').trim();
     if (!stripped || stripped.toLowerCase() === '(no subject)') {
       return {
@@ -187,7 +190,7 @@
       return cleanBase;
     }
     // Strip embedded double quotes so Gmail's subject:"..." phrase stays valid
-    const safeSubject = subject.replace(/"+/g, ' ').replace(/\s+/g, ' ').trim();
+    const safeSubject = collapseWhitespace(subject.replace(/"+/g, ' '));
     if (!safeSubject) return cleanBase;
     const subjectClause = `subject:"${safeSubject}"`;
     return cleanBase ? `${cleanBase} ${subjectClause}` : subjectClause;
@@ -643,12 +646,12 @@
       row.querySelector('span.bqe') ||
       row.querySelector('[data-legacy-thread-id]') ||
       row.querySelector('[data-thread-id]');
-    const subject = subjectEl ? (subjectEl.textContent || '').replace(/\s+/g, ' ').trim() : '';
+    const subject = subjectEl ? collapseWhitespace(subjectEl.textContent) : '';
 
     // Date extraction (for fallback thread fingerprint)
     const dateEl = row.querySelector('td.xW span[title], td.xW');
     const dateText = dateEl
-      ? (dateEl.getAttribute('title') || dateEl.textContent || '').replace(/\s+/g, ' ').trim()
+      ? collapseWhitespace(dateEl.getAttribute('title') || dateEl.textContent)
       : '';
 
     // Stable Gmail thread ID extraction
@@ -677,7 +680,7 @@
     const target = counters[0];
     if (!target) return null;
 
-    const text = (target.textContent || '').replace(/\s+/g, ' ').trim();
+    const text = collapseWhitespace(target.textContent);
     const nums = (text.match(/\d[\d,.\u00a0 ]*/g) || [])
       .map((n) => parseInt(n.replace(/[^\d]/g, ''), 10))
       .filter((n) => !Number.isNaN(n));
