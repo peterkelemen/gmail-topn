@@ -1462,15 +1462,10 @@
       state.originAndPath = win.location.origin + win.location.pathname;
       state.summary = null;
     }
-    if (info.isDefaultView) {
-      viewBannerText.textContent = `Active view: ${info.baseQuery}`;
-      viewBannerText.title = viewBannerText.textContent;
-      goUnreadBtn.style.display = 'none';
-    } else {
-      viewBannerText.textContent = `Current view: ${info.baseQuery}`;
-      viewBannerText.title = viewBannerText.textContent;
-      goUnreadBtn.style.display = 'inline-block';
-    }
+    const bannerText = `${info.isDefaultView ? 'Active' : 'Current'} view: ${info.baseQuery}`;
+    viewBannerText.textContent = bannerText;
+    viewBannerText.title = bannerText;
+    goUnreadBtn.style.display = info.isDefaultView ? 'none' : 'inline-block';
     renderStatus();
   }
 
