@@ -692,10 +692,6 @@
       }
     }
 
-    for (const name of declScopes.keys()) {
-      if (name in root) forbidden.add(name);
-    }
-
     // Pass 2: verify every occurrence of every candidate is bound in an enclosing scope
     scopeStack.length = 1;
     scopeStack[0] = 0;
@@ -738,7 +734,7 @@
           idx < n1
             ? SHORT_NAME_START[idx]
             : SHORT_NAME_START[Math.floor((idx - n1) / n2)] + SHORT_NAME_PART[(idx - n1) % n2];
-        if (!allIdents.has(candidate) && !RESERVED_IDENTIFIERS.has(candidate) && !(candidate in root)) {
+        if (!allIdents.has(candidate) && !RESERVED_IDENTIFIERS.has(candidate)) {
           return candidate;
         }
       }

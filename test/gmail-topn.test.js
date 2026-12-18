@@ -912,6 +912,14 @@ describe('Bookmarklet compactor & builder', () => {
     // Must parse as valid JavaScript with zero syntax errors
     assert.doesNotThrow(() => new vm.Script(decoded, { filename: 'gmail-topn.bookmarklet.js' }));
     assert.throws(() => bookmarklet.decodeBookmarkletUrl('https://example.com'), /javascript:/);
+
+    // Output must be byte-for-byte identical between Node globalThis and a browser window
+    const bmkSrc = fs.readFileSync(path.join(__dirname, '..', 'bookmarklet.js'), 'utf8');
+    const browserCtx = { parent: {}, status: '', top: {}, name: '', f: {} };
+    browserCtx.window = browserCtx;
+    browserCtx.self = browserCtx;
+    vm.runInNewContext(bmkSrc, browserCtx);
+    assert.equal(browserCtx.GmailTopNBookmarklet.buildBookmarkletUrl(src), url);
   });
 });
 
