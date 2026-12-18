@@ -914,21 +914,24 @@
     startedAt: 0,
     finishedAt: 0,
     statusMessage: 'Ready. Go to Unread Inbox or scan your current Gmail view.',
-    currentViewQuery: parseQueryFromHash(win.location.hash).baseQuery,
     scannedBaseQuery: parseQueryFromHash(win.location.hash).baseQuery,
     originAndPath: win.location.origin + win.location.pathname,
     ownEmail: detectOwnEmail(doc),
     threads: new Map(),
     doneKeys: new Set(),
     summary: null,
+    summaryDirty: true,
   };
 
-  function recomputeSummary() {
-    state.summary = aggregateResults(state.threads, {
-      baseQuery: state.scannedBaseQuery,
-      originAndPath: state.originAndPath,
-      pagesScanned: state.pagesScanned,
-    });
+  function getSummary(force) {
+    if (force || state.summaryDirty || !state.summary) {
+      state.summary = aggregateResults(state.threads, {
+        baseQuery: state.scannedBaseQuery,
+        originAndPath: state.originAndPath,
+        pagesScanned: state.pagesScanned,
+      });
+      state.summaryDirty = false;
+    }
     return state.summary;
   }
 
@@ -1459,11 +1462,11 @@
   }
 
   function ensureSummary() {
-    if (!state.summary || state.threads.size === 0) {
+    if (state.threads.size === 0) {
       showFeedback('Scan first');
       return null;
     }
-    return recomputeSummary();
+    return getSummary();
   }
 
   const footer = el(
@@ -1596,10 +1599,10 @@
 
   function refreshViewContext() {
     const info = parseQueryFromHash(win.location.hash);
-    state.currentViewQuery = info.baseQuery;
     if (!state.scanning && state.threads.size === 0) {
       state.scannedBaseQuery = info.baseQuery;
       state.originAndPath = win.location.origin + win.location.pathname;
+      state.summaryDirty = true;
     }
     if (info.isDefaultView) {
       viewBannerText.textContent = `Active view: ${info.baseQuery}`;
@@ -1672,7 +1675,7 @@
       return;
     }
 
-    const summary = recomputeSummary();
+    const summary = getSummary();
     const list =
       state.activeTab === 'domains'
         ? summary.domains
@@ -1729,11 +1732,6 @@
         type: 'checkbox',
         title: 'Mark item as reviewed/cleaned in this session',
         style: { marginTop: '3px', cursor: 'pointer' },
-        onChange: (e) => {
-          if (e.target.checked) state.doneKeys.add(key);
-          else state.doneKeys.delete(key);
-          renderResults();
-        },
       });
       checkbox.checked = isDone;
 
@@ -1774,6 +1772,20 @@
         }
       );
 
+      const primaryEl = el('div', {
+        text: primaryText,
+        title: primaryText,
+        style: {
+          fontWeight: '600',
+          fontSize: '12.5px',
+          color: '#111827',
+          whiteSpace: 'nowrap',
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+          textDecoration: isDone ? 'line-through' : 'none',
+        },
+      });
+
       const rowEl = el(
         'div',
         {
@@ -1793,19 +1805,7 @@
             style: { width: '28px', color: '#6b7280', fontSize: '11.5px', paddingTop: '2px', flexShrink: '0' },
           }),
           el('div', { style: { flex: '1', minWidth: '0' } }, [
-            el('div', {
-              text: primaryText,
-              title: primaryText,
-              style: {
-                fontWeight: '600',
-                fontSize: '12.5px',
-                color: '#111827',
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                textDecoration: isDone ? 'line-through' : 'none',
-              },
-            }),
+            primaryEl,
             el('div', {
               text: secondaryText,
               title: secondaryText,
@@ -1857,6 +1857,14 @@
           openBtn,
         ]
       );
+
+      checkbox.addEventListener('change', (e) => {
+        const checked = e.target.checked;
+        if (checked) state.doneKeys.add(key);
+        else state.doneKeys.delete(key);
+        rowEl.style.opacity = checked ? '0.45' : '1';
+        primaryEl.style.textDecoration = checked ? 'line-through' : 'none';
+      });
 
       resultsContainer.appendChild(rowEl);
     }
@@ -1962,12 +1970,13 @@
     if (state.scanning) return;
 
     const viewInfo = parseQueryFromHash(win.location.hash);
-    state.currentViewQuery = viewInfo.baseQuery;
     state.scannedBaseQuery = viewInfo.baseQuery;
     state.originAndPath = win.location.origin + win.location.pathname;
     state.ownEmail = detectOwnEmail(doc);
     state.threads.clear();
     state.doneKeys.clear();
+    state.summary = null;
+    state.summaryDirty = true;
     state.pagesScanned = 0;
     state.startedAt = Date.now();
     state.finishedAt = 0;
@@ -1995,7 +2004,8 @@
         }
 
         state.pagesScanned += 1;
-        recomputeSummary();
+        state.summaryDirty = true;
+        getSummary();
         state.statusMessage = `Scanning page ${state.pagesScanned} (${state.threads.size.toLocaleString()} unique threads)…`;
         renderStatus();
         renderResults();
@@ -2041,7 +2051,9 @@
       if (state.stopped) {
         state.statusMessage = `Scan stopped early. Showing results from ${state.threads.size.toLocaleString()} threads across ${state.pagesScanned} page(s).`;
       }
-      recomputeSummary();
+      if (state.threads.size > 0) {
+        getSummary();
+      }
       if (state.pagesScanned > 0) {
         const firstPageHash = buildFirstPageHash(win.location.hash, state.pagesScanned);
         if (firstPageHash) {
@@ -2074,10 +2086,10 @@
     start: () => startScan(),
     pause: () => togglePause(),
     stop: () => stopScan(),
-    getSummary: () => recomputeSummary(),
-    getTopSenders: (n) => recomputeSummary().senders.slice(0, n || state.topN),
-    getTopDomains: (n) => recomputeSummary().domains.slice(0, n || state.topN),
-    getTopSubjects: (n) => recomputeSummary().subjects.slice(0, n || state.topN),
+    getSummary: () => getSummary(),
+    getTopSenders: (n) => getSummary().senders.slice(0, n || state.topN),
+    getTopDomains: (n) => getSummary().domains.slice(0, n || state.topN),
+    getTopSubjects: (n) => getSummary().subjects.slice(0, n || state.topN),
     core: coreApi,
   };
   win.__gmailTopN = controller;
