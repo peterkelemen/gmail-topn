@@ -145,7 +145,6 @@
       baseQuery,
       isUnreadInbox,
       isDefaultView,
-      rawHash,
     });
 
     if (!rawHash.trim()) {
