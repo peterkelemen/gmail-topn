@@ -1294,7 +1294,6 @@
     senders: {
       label: 'Top Senders',
       csvPrefix: 'gmail-topn',
-      getList: (s) => s.senders,
       getId: (x) => x.email,
       matches: (x, q) =>
         x.email.includes(q) || (x.name && x.name.toLowerCase().includes(q)) || x.domain.includes(q),
@@ -1305,7 +1304,6 @@
     domains: {
       label: 'Top Domains',
       csvPrefix: 'gmail-topn-domains',
-      getList: (s) => s.domains,
       getId: (d) => d.domain,
       matches: (d, q) => d.domain.includes(q) || d.topSenders.some((addr) => addr.includes(q)),
       primary: (d) => d.domain,
@@ -1316,7 +1314,6 @@
     subjects: {
       label: 'Top Subjects',
       csvPrefix: 'gmail-topn-subjects',
-      getList: (s) => s.subjects,
       getId: (s) => s.normalizedKey,
       matches: (s, q) =>
         s.subject.toLowerCase().includes(q) || s.topSenders.some((addr) => addr.includes(q)),
@@ -1404,23 +1401,23 @@
     { style: { ...BAR_BASE_STYLE, padding: '9px 14px', borderTop: `1px solid ${COLORS.divider}` } },
     [
       makeFooterBtn('CSV', 'Download current tab as CSV', (s, tab, view) => {
-        downloadDated(tab.csvPrefix, 'csv', formatCsv(tab.getList(s), view), 'text/csv;charset=utf-8');
+        downloadDated(tab.csvPrefix, 'csv', formatCsv(s[view], view), 'text/csv;charset=utf-8');
         return `Saved ${tab.label} CSV`;
       }),
       makeFooterBtn('HTML Report', 'Download offline interactive HTML checklist', (s) => {
         downloadDated('gmail-topn-report', 'html', buildStandaloneHtmlReport(s, state.topN), 'text/html;charset=utf-8');
         return 'Saved HTML';
       }),
-      makeFooterBtn('Copy TSV', 'Copy current tab as TSV for Google Sheets / Excel', async (s, tab, view) => {
-        const ok = await copyToClipboard(formatTsv(tab.getList(s).slice(0, state.topN), view));
+      makeFooterBtn('Copy TSV', 'Copy current tab as TSV for Google Sheets / Excel', async (s, _tab, view) => {
+        const ok = await copyToClipboard(formatTsv(s[view].slice(0, state.topN), view));
         return ok ? 'Copied TSV!' : 'Copy failed';
       }),
       makeFooterBtn('JSON', 'Download complete JSON data', (s) => {
         downloadDated('gmail-topn', 'json', JSON.stringify(s, null, 2), 'application/json');
         return 'Saved JSON';
       }),
-      makeFooterBtn('Console Table', 'Print Top N table in DevTools Console', (s, tab, view) => {
-        console.table(toConsoleRows(tab.getList(s).slice(0, state.topN), view));
+      makeFooterBtn('Console Table', 'Print Top N table in DevTools Console', (s, _tab, view) => {
+        console.table(toConsoleRows(s[view].slice(0, state.topN), view));
         return 'Logged to Console';
       }),
       exportFeedback,
@@ -1522,7 +1519,7 @@
     }
 
     const tab = TAB_CONFIG[state.activeTab];
-    const list = tab.getList(getSummary());
+    const list = getSummary()[state.activeTab];
     const filtered = state.filterText
       ? list.filter((item) => tab.matches(item, state.filterText))
       : list;
