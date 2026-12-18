@@ -838,6 +838,33 @@
     return new Promise((resolve) => win.setTimeout(resolve, ms));
   }
 
+  let wakeScanner = null;
+
+  function sleepWhileRunning(ms) {
+    if (state.scanState !== 'running') return Promise.resolve();
+    return new Promise((resolve) => {
+      const done = () => {
+        wakeScanner = null;
+        resolve();
+      };
+      const timer = win.setTimeout(done, ms);
+      wakeScanner = () => {
+        win.clearTimeout(timer);
+        done();
+      };
+    });
+  }
+
+  function waitWhilePaused() {
+    if (state.scanState !== 'paused') return Promise.resolve();
+    return new Promise((resolve) => {
+      wakeScanner = () => {
+        wakeScanner = null;
+        resolve();
+      };
+    });
+  }
+
   function triggerDownload(filename, content, mimeType) {
     const blob = new Blob([content], { type: mimeType });
     const url = URL.createObjectURL(blob);
@@ -1725,6 +1752,7 @@
     state.statusMessage = pausing
       ? 'Paused — click Resume to continue or Stop to keep results so far.'
       : 'Resuming scan…';
+    if (wakeScanner) wakeScanner();
     renderStatus();
   }
 
@@ -1732,6 +1760,7 @@
     if (!isScanning()) return;
     state.scanState = 'stopping';
     state.statusMessage = 'Stopping scan…';
+    if (wakeScanner) wakeScanner();
     renderStatus();
   }
 
@@ -1756,9 +1785,7 @@
 
     try {
       while (state.scanState !== 'stopping') {
-        while (state.scanState === 'paused') {
-          await sleep(250);
-        }
+        await waitWhilePaused();
         if (state.scanState === 'stopping') break;
 
         const rangeBefore = getPageRangeText(doc, win);
@@ -1805,7 +1832,7 @@
 
         if (state.delayMs > 0) {
           renderStatus();
-          await sleep(state.delayMs);
+          await sleepWhileRunning(state.delayMs);
         }
       }
     } catch (err) {
