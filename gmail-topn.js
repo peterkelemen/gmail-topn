@@ -139,11 +139,7 @@
 
   function parseQueryFromHash(hash) {
     const rawHash = typeof hash === 'string' ? hash : '';
-    const makeResult = (baseQuery, isUnreadInbox = false, isDefaultView = false) => ({
-      baseQuery,
-      isUnreadInbox,
-      isDefaultView,
-    });
+    const makeResult = (baseQuery, isDefaultView = false) => ({ baseQuery, isDefaultView });
 
     if (!rawHash.trim()) {
       return makeResult(DEFAULT_UNREAD_QUERY);
@@ -158,8 +154,8 @@
       const tokens = decoded.toLowerCase().split(/\s+/).filter(Boolean);
       const hasInboxToken = tokens.some((t) => t === 'in:inbox' || t === 'label:inbox');
       const hasUnreadToken = tokens.some((t) => t === 'is:unread' || t === 'label:unread');
-      const isUnreadInbox = tokens.length === 2 && hasInboxToken && hasUnreadToken;
-      return makeResult(decoded || DEFAULT_UNREAD_QUERY, isUnreadInbox, isUnreadInbox && page <= 1);
+      const isDefaultView = page <= 1 && tokens.length === 2 && hasInboxToken && hasUnreadToken;
+      return makeResult(decoded || DEFAULT_UNREAD_QUERY, isDefaultView);
     }
 
     if (Object.prototype.hasOwnProperty.call(VIEW_QUERIES, lower)) {

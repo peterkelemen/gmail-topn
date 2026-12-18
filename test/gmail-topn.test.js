@@ -175,7 +175,6 @@ describe('Gmail hash & URL helpers', () => {
   it('parses search hash, strips pagination suffixes, and detects exact default view', () => {
     const page1 = gts.parseQueryFromHash('#search/in%3Ainbox+is%3Aunread');
     assert.equal(page1.baseQuery, 'in:inbox is:unread');
-    assert.equal(page1.isUnreadInbox, true);
     assert.equal(page1.isDefaultView, true);
 
     const reversed = gts.parseQueryFromHash('#search/is%3Aunread+in%3Ainbox/p1');
@@ -183,19 +182,16 @@ describe('Gmail hash & URL helpers', () => {
 
     const laterPage = gts.parseQueryFromHash('#search/in%3Ainbox+is%3Aunread/p4');
     assert.equal(laterPage.baseQuery, 'in:inbox is:unread');
-    assert.equal(laterPage.isUnreadInbox, true);
     assert.equal(laterPage.isDefaultView, false);
 
     const senderFiltered = gts.parseQueryFromHash(
       '#search/in%3Ainbox+is%3Aunread+from%3Anews%40acme.com'
     );
-    assert.equal(senderFiltered.isUnreadInbox, false);
     assert.equal(senderFiltered.isDefaultView, false);
 
     const subjectFiltered = gts.parseQueryFromHash(
       '#search/in%3Ainbox+is%3Aunread+subject%3A%22Weekly+Digest%22'
     );
-    assert.equal(subjectFiltered.isUnreadInbox, false);
     assert.equal(subjectFiltered.isDefaultView, false);
   });
 
