@@ -91,6 +91,12 @@ __gmailTopN.show()
 
 ---
 
+### Compare scans in one tab
+
+After a scan, click **Set baseline**, then rescan the same account and query. The panel compares conversation IDs, so it can show turnover even when totals stay equal. **Clear baseline** or reload the tab to discard the reference.
+
+These counts describe the two scanned samples. Page limits, changes to search membership, and missing stable IDs can affect the difference. A conversation missing from the second scan may still be in the mailbox.
+
 ## Running Automated Tests
 
 Requires Node.js (zero external dependencies):

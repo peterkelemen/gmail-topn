@@ -296,6 +296,15 @@ describe('Gmail DOM extraction & resilience', () => {
   });
 });
 
+describe('Scan comparison', () => {
+  it('distinguishes turnover from an unchanged total without modifying the baseline', () => {
+    const baseline = new Set(['one', 'two', 'three']);
+    const current = new Map([['two', {}], ['three', {}], ['four', {}]]);
+    assert.deepEqual(gts.compareScans(baseline, current), { currentOnly: 1, baselineOnly: 1, shared: 2 });
+    assert.deepEqual(gts.compareScans(baseline, baseline), { currentOnly: 0, baselineOnly: 0, shared: 3 });
+  });
+});
+
 describe('Pagination detection & Closure button dispatch', () => {
   it('reads visible Gmail range counter text and ignores hidden counters', () => {
     const doc = makeDoc({
