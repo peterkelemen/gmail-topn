@@ -1637,16 +1637,15 @@
 
   function scanCurrentPage() {
     const rows = getVisibleThreadRows(doc, win);
-    const ids = [];
     for (const row of rows) {
       const parsed = extractThreadFromRow(row, state.ownEmail, win);
-      if (!parsed) continue;
-      ids.push(parsed.threadId);
-      if (!state.threads.has(parsed.threadId)) {
+      if (parsed && !state.threads.has(parsed.threadId)) {
         state.threads.set(parsed.threadId, parsed);
       }
     }
-    return { rowCount: rows.length, fingerprint: ids.join('|') };
+    // Must use the same rule as waitForPageChange, or the two fingerprints can differ
+    // on an unchanged page and the scan moves on before Gmail has loaded the next one
+    return { rowCount: rows.length, fingerprint: pageFingerprint(rows) };
   }
 
   async function waitForPageChange(prevFingerprint, prevRangeText, olderBtn) {
