@@ -131,6 +131,14 @@
     all: 'in:anywhere',
   };
 
+  // Splits Gmail's trailing "/pN" page suffix off a hash: '#inbox/p3' -> { base: '#inbox', page: 3 }
+  function splitPageSuffix(hash) {
+    const m = hash.match(/^(.*?)\/p(\d+)$/i);
+    return m
+      ? { base: m[1], page: parseInt(m[2], 10), hasPage: true }
+      : { base: hash, page: 1, hasPage: false };
+  }
+
   function parseQueryFromHash(hash) {
     const rawHash = typeof hash === 'string' ? hash : '';
     const makeResult = (baseQuery, isUnreadInbox = false, isDefaultView = false) => ({
@@ -144,9 +152,8 @@
       return makeResult(DEFAULT_UNREAD_QUERY);
     }
 
-    const pageMatch = rawHash.match(/\/p(\d+)$/i);
-    const pageNum = pageMatch ? parseInt(pageMatch[1], 10) : 1;
-    const stripped = rawHash.replace(/^#/, '').replace(/\/p\d+$/i, '');
+    const { base, page } = splitPageSuffix(rawHash);
+    const stripped = base.replace(/^#/, '');
     const lower = stripped.toLowerCase();
 
     if (lower.startsWith('search/')) {
@@ -155,7 +162,7 @@
       const hasInboxToken = tokens.some((t) => t === 'in:inbox' || t === 'label:inbox');
       const hasUnreadToken = tokens.some((t) => t === 'is:unread' || t === 'label:unread');
       const isUnreadInbox = tokens.length === 2 && hasInboxToken && hasUnreadToken;
-      return makeResult(decoded || DEFAULT_UNREAD_QUERY, isUnreadInbox, isUnreadInbox && pageNum <= 1);
+      return makeResult(decoded || DEFAULT_UNREAD_QUERY, isUnreadInbox, isUnreadInbox && page <= 1);
     }
 
     if (Object.prototype.hasOwnProperty.call(VIEW_QUERIES, lower)) {
@@ -198,15 +205,13 @@
     if (typeof currentHash !== 'string' || !currentHash.trim()) return null;
     const trimmed = currentHash.trim();
     const normalized = trimmed.startsWith('#') ? trimmed : '#' + trimmed;
-    const pageMatch = normalized.match(/\/p(\d+)$/i);
-    const pageNum = pageMatch ? parseInt(pageMatch[1], 10) : 1;
-    const baseHash = normalized.replace(/\/p\d+$/i, '');
+    const { base, page, hasPage } = splitPageSuffix(normalized);
 
-    if (pageNum > 1) {
-      return baseHash;
+    if (page > 1) {
+      return base;
     }
     if (pagesScanned > 1) {
-      return pageMatch ? baseHash : baseHash + '/p1';
+      return hasPage ? base : base + '/p1';
     }
     return null;
   }
