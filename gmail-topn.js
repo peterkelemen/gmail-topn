@@ -939,6 +939,21 @@
   // Build Floating UI Panel
   // ---------------------------------------------------------------------------
 
+  const TRUNCATE_STYLE = {
+    whiteSpace: 'nowrap',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+  };
+  const FLEX_ROW = { display: 'flex', alignItems: 'center' };
+  const BAR_BASE_STYLE = {
+    ...FLEX_ROW,
+    flexWrap: 'wrap',
+    gap: '6px',
+    padding: '8px 14px',
+    background: '#f9fafb',
+    flexShrink: '0',
+  };
+
   const initialSize = clampPanelSize(
     DEFAULT_PANEL_WIDTH,
     DEFAULT_PANEL_HEIGHT,
@@ -1080,8 +1095,7 @@
         zIndex: '6',
         background: 'transparent',
         borderTopLeftRadius: '12px',
-        display: 'flex',
-        alignItems: 'center',
+        ...FLEX_ROW,
         justifyContent: 'center',
       },
     },
@@ -1210,8 +1224,7 @@
     'div',
     {
       style: {
-        display: 'flex',
-        alignItems: 'center',
+        ...FLEX_ROW,
         justifyContent: 'space-between',
         padding: '10px 14px 10px 22px',
         background: '#1a73e8',
@@ -1222,7 +1235,7 @@
     },
     [
       el('div', {}, [headerTitle, headerSubtitle]),
-      el('div', { style: { display: 'flex', alignItems: 'center', gap: '6px' } }, [
+      el('div', { style: { ...FLEX_ROW, gap: '6px' } }, [
         minimizeBtn,
         closeBtn,
       ]),
@@ -1232,13 +1245,11 @@
   // Banner showing active view & quick return to default Unread Inbox
   const viewBannerText = el('span', {
     style: {
+      ...TRUNCATE_STYLE,
       fontSize: '12px',
       color: '#1e3a8a',
       flex: '1',
       minWidth: '0',
-      overflow: 'hidden',
-      textOverflow: 'ellipsis',
-      whiteSpace: 'nowrap',
     },
   });
   const goUnreadBtn = makeBtn(
@@ -1260,8 +1271,7 @@
     'div',
     {
       style: {
-        display: 'flex',
-        alignItems: 'center',
+        ...FLEX_ROW,
         justifyContent: 'space-between',
         gap: '8px',
         padding: '8px 14px',
@@ -1272,21 +1282,6 @@
     },
     [viewBannerText, goUnreadBtn]
   );
-
-  const TRUNCATE_STYLE = {
-    whiteSpace: 'nowrap',
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-  };
-  const FLEX_ROW = { display: 'flex', alignItems: 'center' };
-  const BAR_BASE_STYLE = {
-    ...FLEX_ROW,
-    flexWrap: 'wrap',
-    gap: '6px',
-    padding: '8px 14px',
-    background: '#f9fafb',
-    flexShrink: '0',
-  };
 
   function makeNumberInput(opts) {
     return el('input', {
