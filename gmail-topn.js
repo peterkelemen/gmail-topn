@@ -800,7 +800,6 @@
     scanning: false,
     paused: false,
     stopped: false,
-    minimized: false,
     activeTab: 'senders', // 'senders' | 'domains' | 'subjects'
     topN: 10,
     maxPages: 0, // 0 = unlimited
@@ -1003,7 +1002,6 @@
   });
 
   function setMinimized(flag) {
-    state.minimized = flag;
     panel.style.display = flag ? 'none' : 'flex';
     pill.style.display = flag ? 'block' : 'none';
     updatePill();
