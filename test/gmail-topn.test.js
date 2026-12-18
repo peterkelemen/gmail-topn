@@ -570,10 +570,12 @@ describe('Aggregation, deduplication & exports', () => {
 });
 
 describe('Security & Trusted Types compliance', () => {
-  it('never uses innerHTML, outerHTML, insertAdjacentHTML, eval, or network APIs', () => {
+  it('never uses innerHTML, outerHTML, insertAdjacentHTML, eval, network APIs, or literal BOMs', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', 'gmail-topn.js'), 'utf8');
-    // Strip block comments before checking patterns
-    const codeOnly = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    // Strip comments with the JS-aware compactor so URLs like https:// never hide code on the same line
+    const codeOnly = bookmarklet.compactJs(src);
+
+    assert.equal(src.includes('\uFEFF'), false, 'Source must use \\uFEFF escape, not a literal BOM');
 
     const forbidden = [
       /\.innerHTML\b/,
