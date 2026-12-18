@@ -904,18 +904,16 @@
     ownEmail: detectOwnEmail(doc),
     threads: new Map(),
     doneKeys: new Set(),
-    summary: null,
-    summaryDirty: true,
+    summary: null, // cached aggregate; set to null whenever threads or scan metadata change
   };
 
-  function getSummary(force) {
-    if (force || state.summaryDirty || !state.summary) {
+  function getSummary() {
+    if (!state.summary) {
       state.summary = aggregateResults(state.threads, {
         baseQuery: state.scannedBaseQuery,
         originAndPath: state.originAndPath,
         pagesScanned: state.pagesScanned,
       });
-      state.summaryDirty = false;
     }
     return state.summary;
   }
@@ -1497,7 +1495,7 @@
     if (!state.scanning && state.threads.size === 0) {
       state.scannedBaseQuery = info.baseQuery;
       state.originAndPath = win.location.origin + win.location.pathname;
-      state.summaryDirty = true;
+      state.summary = null;
     }
     if (info.isDefaultView) {
       viewBannerText.textContent = `Active view: ${info.baseQuery}`;
@@ -1519,10 +1517,11 @@
       `Pages: ${state.pagesScanned}`,
       `Unique threads: ${state.threads.size.toLocaleString()}`,
     ];
-    if (state.summary) {
-      parts.push(`Senders: ${state.summary.senders.length.toLocaleString()}`);
-      parts.push(`Domains: ${state.summary.domains.length.toLocaleString()}`);
-      parts.push(`Subjects: ${state.summary.subjects.length.toLocaleString()}`);
+    if (state.threads.size > 0) {
+      const summary = getSummary();
+      parts.push(`Senders: ${summary.senders.length.toLocaleString()}`);
+      parts.push(`Domains: ${summary.domains.length.toLocaleString()}`);
+      parts.push(`Subjects: ${summary.subjects.length.toLocaleString()}`);
     }
     if (state.scanning || state.pagesScanned === 0) {
       const range = extractPageRangeInfo(doc, win);
@@ -1810,7 +1809,6 @@
     state.threads.clear();
     state.doneKeys.clear();
     state.summary = null;
-    state.summaryDirty = true;
     state.pagesScanned = 0;
     state.startedAt = Date.now();
     state.finishedAt = 0;
@@ -1838,8 +1836,7 @@
         }
 
         state.pagesScanned += 1;
-        state.summaryDirty = true;
-        getSummary();
+        state.summary = null;
         state.statusMessage = `Scanning page ${state.pagesScanned} (${state.threads.size.toLocaleString()} unique threads)…`;
         renderStatus();
         renderResults();
@@ -1885,9 +1882,7 @@
       if (state.stopped) {
         state.statusMessage = `Scan stopped early. Showing results from ${state.threads.size.toLocaleString()} threads across ${state.pagesScanned} page(s).`;
       }
-      if (state.threads.size > 0) {
-        getSummary();
-      }
+      state.summary = null; // an error may have interrupted a page after it added threads
       if (state.pagesScanned > 0) {
         const firstPageHash = buildFirstPageHash(win.location.hash, state.pagesScanned);
         if (firstPageHash) {
@@ -1918,7 +1913,7 @@
     start: () => startScan(),
     pause: () => togglePause(),
     stop: () => stopScan(),
-    getSummary: () => getSummary(),
+    getSummary,
     getTopSenders: (n) => getSummary().senders.slice(0, n || state.topN),
     getTopDomains: (n) => getSummary().domains.slice(0, n || state.topN),
     getTopSubjects: (n) => getSummary().subjects.slice(0, n || state.topN),
