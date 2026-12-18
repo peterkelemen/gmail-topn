@@ -1988,9 +1988,7 @@
   const controller = {
     version: '1.1.0',
     show: () => {
-      panel.style.display = 'flex';
-      pill.style.display = 'none';
-      state.minimized = false;
+      setMinimized(false);
       refreshViewContext();
     },
     minimize: () => setMinimized(true),
