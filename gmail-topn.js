@@ -1382,6 +1382,8 @@
   const TAB_CONFIG = {
     senders: {
       label: 'Top Senders',
+      csvPrefix: 'gmail-topn',
+      formatCsv: (s) => formatSendersCsv(s.senders),
       getList: (s) => s.senders,
       getId: (x) => x.email,
       matches: (x, q) =>
@@ -1400,6 +1402,8 @@
     },
     domains: {
       label: 'Top Domains',
+      csvPrefix: 'gmail-topn-domains',
+      formatCsv: (s) => formatDomainsCsv(s.domains),
       getList: (s) => s.domains,
       getId: (d) => d.domain,
       matches: (d, q) => d.domain.includes(q) || d.topSenders.some((addr) => addr.includes(q)),
@@ -1418,6 +1422,8 @@
     },
     subjects: {
       label: 'Top Subjects',
+      csvPrefix: 'gmail-topn-subjects',
+      formatCsv: (s) => formatSubjectsCsv(s.subjects),
       getList: (s) => s.subjects,
       getId: (s) => s.normalizedKey,
       matches: (s, q) =>
@@ -1513,9 +1519,14 @@
     'div',
     { style: { ...BAR_BASE_STYLE, padding: '9px 14px', borderTop: '1px solid #e5e7eb' } },
     [
-      makeExportBtn('CSV', 'Download Top Senders CSV', 'gmail-topn', 'csv', 'text/csv;charset=utf-8', (s) => formatSendersCsv(s.senders), 'Saved CSV'),
-      makeExportBtn('Domains CSV', 'Download Top Domains CSV', 'gmail-topn-domains', 'csv', 'text/csv;charset=utf-8', (s) => formatDomainsCsv(s.domains), 'Saved Domains CSV'),
-      makeExportBtn('Subjects CSV', 'Download Top Subjects CSV', 'gmail-topn-subjects', 'csv', 'text/csv;charset=utf-8', (s) => formatSubjectsCsv(s.subjects), 'Saved Subjects CSV'),
+      makeBtn('CSV', { compact: true, title: 'Download current tab as CSV' }, () => {
+        const s = ensureSummary();
+        if (!s) return;
+        const tab = TAB_CONFIG[state.activeTab] || TAB_CONFIG.senders;
+        const stamp = new Date().toISOString().slice(0, 10);
+        triggerDownload(`${tab.csvPrefix}-${stamp}.csv`, tab.formatCsv(s), 'text/csv;charset=utf-8');
+        showFeedback(`Saved ${tab.label} CSV`);
+      }),
       makeExportBtn('HTML Report', 'Download offline interactive HTML checklist', 'gmail-topn-report', 'html', 'text/html;charset=utf-8', (s) => buildStandaloneHtmlReport(s, state.topN), 'Saved HTML'),
       makeBtn('Copy TSV', { compact: true, title: 'Copy current tab as TSV for Google Sheets / Excel' }, async () => {
         const s = ensureSummary();
