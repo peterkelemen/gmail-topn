@@ -234,60 +234,64 @@
     return str;
   }
 
-  function formatCsv(headers, items, toRow) {
-    const lines = [headers.map(escapeCsvCell).join(',')];
-    for (const item of items) {
-      lines.push(toRow(item).map(escapeCsvCell).join(','));
-    }
-    return '\uFEFF' + lines.join('\r\n');
-  }
-
-  function formatSendersCsv(senders) {
-    return formatCsv(
-      ['Rank', 'Email', 'Display Name', 'Domain', 'Unread Threads', '% of Scanned', 'Sample Subject', 'Gmail Search Query', 'Gmail URL'],
-      senders,
-      (s) => [s.rank, s.email, s.name, s.domain, s.threadCount, s.pct.toFixed(2) + '%', s.sampleSubjects[0] || '', s.query, s.url]
-    );
-  }
-
-  function formatDomainsCsv(domains) {
-    return formatCsv(
-      ['Rank', 'Domain', 'Unread Threads', '% of Scanned', 'Unique Senders', 'Top Sender Addresses', 'Gmail Search Query', 'Gmail URL'],
-      domains,
-      (d) => [d.rank, d.domain, d.threadCount, d.pct.toFixed(2) + '%', d.uniqueSenderCount, d.topSenders.slice(0, 5).join('; '), d.query, d.url]
-    );
-  }
-
-  function formatSubjectsCsv(subjects) {
-    return formatCsv(
-      ['Rank', 'Subject', 'Unread Threads', '% of Scanned', 'Unique Senders', 'Top Sender Addresses', 'Gmail Search Query', 'Gmail URL'],
-      subjects,
-      (s) => [s.rank, s.subject, s.threadCount, s.pct.toFixed(2) + '%', s.uniqueSenderCount, s.topSenders.slice(0, 5).join('; '), s.query, s.url]
-    );
-  }
-
-  const TSV_SPECS = {
-    senders: {
-      headers: ['Rank', 'Email', 'Display Name', 'Domain', 'Threads', '%', 'Gmail Query', 'Gmail URL'],
-      toRow: (s) => [s.rank, s.email, s.name, s.domain, s.threadCount, s.pct.toFixed(2) + '%', s.query, s.url],
-    },
-    domains: {
-      headers: ['Rank', 'Domain', 'Threads', '%', 'Unique Senders', 'Gmail Query', 'Gmail URL'],
-      toRow: (d) => [d.rank, d.domain, d.threadCount, d.pct.toFixed(2) + '%', d.uniqueSenderCount, d.query, d.url],
-    },
-    subjects: {
-      headers: ['Rank', 'Subject', 'Threads', '%', 'Unique Senders', 'Gmail Query', 'Gmail URL'],
-      toRow: (s) => [s.rank, s.subject, s.threadCount, s.pct.toFixed(2) + '%', s.uniqueSenderCount, s.query, s.url],
-    },
+  // One column table per view, shared by CSV, TSV, and console.table exports.
+  // Each column: [header, getter, exportOnly]; exportOnly columns are skipped in console.table.
+  const pctCell = (x) => x.pct.toFixed(2) + '%';
+  const topSendersCell = (x) => x.topSenders.slice(0, 5).join('; ');
+  const VIEW_COLUMNS = {
+    senders: [
+      ['Rank', (s) => s.rank],
+      ['Email', (s) => s.email],
+      ['Display Name', (s) => s.name],
+      ['Domain', (s) => s.domain],
+      ['Unread Threads', (s) => s.threadCount],
+      ['% of Scanned', pctCell],
+      ['Sample Subject', (s) => s.sampleSubjects[0] || '', true],
+      ['Gmail Search Query', (s) => s.query],
+      ['Gmail URL', (s) => s.url, true],
+    ],
+    domains: [
+      ['Rank', (d) => d.rank],
+      ['Domain', (d) => d.domain],
+      ['Unread Threads', (d) => d.threadCount],
+      ['% of Scanned', pctCell],
+      ['Unique Senders', (d) => d.uniqueSenderCount],
+      ['Top Sender Addresses', topSendersCell, true],
+      ['Gmail Search Query', (d) => d.query],
+      ['Gmail URL', (d) => d.url, true],
+    ],
+    subjects: [
+      ['Rank', (s) => s.rank],
+      ['Subject', (s) => s.subject],
+      ['Unread Threads', (s) => s.threadCount],
+      ['% of Scanned', pctCell],
+      ['Unique Senders', (s) => s.uniqueSenderCount],
+      ['Top Sender Addresses', topSendersCell, true],
+      ['Gmail Search Query', (s) => s.query],
+      ['Gmail URL', (s) => s.url, true],
+    ],
   };
 
-  function formatTsv(rows, mode) {
-    const spec = TSV_SPECS[mode] || TSV_SPECS.senders;
-    const sanitize = (v) => String(v ?? '').replace(/[\t\r\n]+/g, ' ');
+  function formatDelimited(rows, view, sep, cell) {
+    const cols = VIEW_COLUMNS[view];
     return [
-      spec.headers.join('\t'),
-      ...rows.map((r) => spec.toRow(r).map(sanitize).join('\t')),
-    ].join('\n');
+      cols.map(([header]) => cell(header)).join(sep),
+      ...rows.map((r) => cols.map(([, get]) => cell(get(r))).join(sep)),
+    ];
+  }
+
+  function formatCsv(rows, view) {
+    return '﻿' + formatDelimited(rows, view, ',', escapeCsvCell).join('\r\n');
+  }
+
+  function formatTsv(rows, view) {
+    const sanitize = (v) => String(v ?? '').replace(/[\t\r\n]+/g, ' ');
+    return formatDelimited(rows, view, '\t', sanitize).join('\n');
+  }
+
+  function toConsoleRows(rows, view) {
+    const cols = VIEW_COLUMNS[view].filter(([, , exportOnly]) => !exportOnly);
+    return rows.map((r) => Object.fromEntries(cols.map(([header, get]) => [header, get(r)])));
   }
 
   function escapeHtml(str) {
@@ -788,10 +792,9 @@
       buildFirstPageHash,
       buildGmailSearchUrl,
       escapeCsvCell,
-      formatSendersCsv,
-      formatDomainsCsv,
-      formatSubjectsCsv,
+      formatCsv,
       formatTsv,
+      toConsoleRows,
       escapeHtml,
       buildStandaloneHtmlReport,
       aggregateResults,
@@ -1331,7 +1334,6 @@
     senders: {
       label: 'Top Senders',
       csvPrefix: 'gmail-topn',
-      formatCsv: (s) => formatSendersCsv(s.senders),
       getList: (s) => s.senders,
       getId: (x) => x.email,
       matches: (x, q) =>
@@ -1339,19 +1341,10 @@
       primary: (x) => x.name || x.email,
       secondary: (x) => (x.name ? x.email : x.domain),
       openedLabel: (x) => x.email,
-      consoleRow: (x) => ({
-        Rank: x.rank,
-        Email: x.email,
-        Name: x.name,
-        Threads: x.threadCount,
-        Pct: x.pct.toFixed(1) + '%',
-        Query: x.query,
-      }),
     },
     domains: {
       label: 'Top Domains',
       csvPrefix: 'gmail-topn-domains',
-      formatCsv: (s) => formatDomainsCsv(s.domains),
       getList: (s) => s.domains,
       getId: (d) => d.domain,
       matches: (d, q) => d.domain.includes(q) || d.topSenders.some((addr) => addr.includes(q)),
@@ -1359,19 +1352,10 @@
       secondary: (d) =>
         `${d.uniqueSenderCount} address(es): ${d.topSenders.slice(0, 2).join(', ')}${d.uniqueSenderCount > 2 ? '…' : ''}`,
       openedLabel: (d) => '@' + d.domain,
-      consoleRow: (d) => ({
-        Rank: d.rank,
-        Domain: d.domain,
-        Threads: d.threadCount,
-        Pct: d.pct.toFixed(1) + '%',
-        UniqueSenders: d.uniqueSenderCount,
-        Query: d.query,
-      }),
     },
     subjects: {
       label: 'Top Subjects',
       csvPrefix: 'gmail-topn-subjects',
-      formatCsv: (s) => formatSubjectsCsv(s.subjects),
       getList: (s) => s.subjects,
       getId: (s) => s.normalizedKey,
       matches: (s, q) =>
@@ -1380,14 +1364,6 @@
       secondary: (s) =>
         `${s.uniqueSenderCount} sender(s): ${s.topSenders.slice(0, 2).join(', ')}${s.uniqueSenderCount > 2 ? '…' : ''}`,
       openedLabel: (s) => s.subject.slice(0, 32),
-      consoleRow: (s) => ({
-        Rank: s.rank,
-        Subject: s.subject,
-        Threads: s.threadCount,
-        Pct: s.pct.toFixed(1) + '%',
-        UniqueSenders: s.uniqueSenderCount,
-        Query: s.query,
-      }),
     },
   };
 
@@ -1472,7 +1448,8 @@
         if (!s) return;
         const tab = TAB_CONFIG[state.activeTab] || TAB_CONFIG.senders;
         const stamp = new Date().toISOString().slice(0, 10);
-        triggerDownload(`${tab.csvPrefix}-${stamp}.csv`, tab.formatCsv(s), 'text/csv;charset=utf-8');
+        const csv = formatCsv(tab.getList(s), state.activeTab);
+        triggerDownload(`${tab.csvPrefix}-${stamp}.csv`, csv, 'text/csv;charset=utf-8');
         showFeedback(`Saved ${tab.label} CSV`);
       }),
       makeExportBtn('HTML Report', 'Download offline interactive HTML checklist', 'gmail-topn-report', 'html', 'text/html;charset=utf-8', (s) => buildStandaloneHtmlReport(s, state.topN), 'Saved HTML'),
@@ -1488,7 +1465,7 @@
         const s = ensureSummary();
         if (!s) return;
         const tab = TAB_CONFIG[state.activeTab] || TAB_CONFIG.senders;
-        console.table(tab.getList(s).slice(0, state.topN).map(tab.consoleRow));
+        console.table(toConsoleRows(tab.getList(s).slice(0, state.topN), state.activeTab));
         showFeedback('Logged to Console');
       }),
       exportFeedback,

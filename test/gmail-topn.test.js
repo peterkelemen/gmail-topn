@@ -467,14 +467,14 @@ describe('Aggregation, deduplication & exports', () => {
       pagesScanned: 1,
     });
 
-    const csv = gts.formatSendersCsv(summary.senders);
+    const csv = gts.formatCsv(summary.senders, 'senders');
     assert.ok(csv.startsWith('\uFEFFRank,Email,Display Name'));
     assert.ok(csv.includes('promo@store.com'));
 
-    const dCsv = gts.formatDomainsCsv(summary.domains);
+    const dCsv = gts.formatCsv(summary.domains, 'domains');
     assert.ok(dCsv.includes('store.com'));
 
-    const sCsv = gts.formatSubjectsCsv(summary.subjects);
+    const sCsv = gts.formatCsv(summary.subjects, 'subjects');
     assert.ok(sCsv.startsWith('\uFEFFRank,Subject,Unread Threads'));
     assert.ok(sCsv.includes('Big <Sale> & ""Deals""'));
 
@@ -482,8 +482,22 @@ describe('Aggregation, deduplication & exports', () => {
     assert.ok(tsv.includes('\tpromo@store.com\t'));
 
     const subjTsv = gts.formatTsv(summary.subjects, 'subjects');
-    assert.ok(subjTsv.startsWith('Rank\tSubject\tThreads'));
+    assert.ok(subjTsv.startsWith('Rank\tSubject\tUnread Threads'));
     assert.ok(subjTsv.includes('Big <Sale> & "Deals"'));
+
+    // CSV and TSV share one column table per view
+    for (const view of ['senders', 'domains', 'subjects']) {
+      const csvHeader = gts.formatCsv(summary[view], view).slice(1).split('\r\n')[0];
+      const tsvHeader = gts.formatTsv(summary[view], view).split('\n')[0];
+      assert.equal(csvHeader.replace(/,/g, '\t'), tsvHeader);
+    }
+
+    // Console rows skip export-only columns (URLs, samples)
+    const [consoleRow] = gts.toConsoleRows(summary.senders, 'senders');
+    assert.equal(consoleRow.Email, 'promo@store.com');
+    assert.equal(consoleRow['% of Scanned'], '100.00%');
+    assert.ok(!('Gmail URL' in consoleRow));
+    assert.ok(!('Sample Subject' in consoleRow));
 
     const html = gts.buildStandaloneHtmlReport(summary, 10);
     assert.ok(html.includes('Big &lt;Sale&gt; &amp; &quot;Deals&quot;'));
