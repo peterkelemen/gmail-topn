@@ -316,7 +316,7 @@
           const url = window.GmailTopNBookmarklet.buildBookmarkletUrl(source);
 
           // Verify the encoded bookmarklet decodes to syntactically valid JS
-          const decoded = decodeURIComponent(url.slice('javascript:'.length));
+          const decoded = window.GmailTopNBookmarklet.decodeBookmarkletUrl(url);
           try {
             new Function(decoded);
           } catch (syntaxErr) {

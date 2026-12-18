@@ -277,6 +277,8 @@
     return out.trim();
   }
 
+  const MAX_BOOKMARKLET_BYTES = 64 * 1024;
+
   /**
    * Builds a self-contained `javascript:` bookmarklet URI from JS source.
    * Wraps in an IIFE returning undefined so the browser never navigates away from Gmail.
@@ -292,9 +294,18 @@
     return 'javascript:' + encoded;
   }
 
+  function decodeBookmarkletUrl(url) {
+    if (typeof url !== 'string' || !url.startsWith('javascript:')) {
+      throw new Error('Expected a javascript: bookmarklet URL');
+    }
+    return decodeURIComponent(url.slice('javascript:'.length));
+  }
+
   const api = {
+    MAX_BOOKMARKLET_BYTES,
     compactJs,
     buildBookmarkletUrl,
+    decodeBookmarkletUrl,
   };
 
   if (typeof module !== 'undefined' && module.exports) {

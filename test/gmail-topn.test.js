@@ -647,10 +647,14 @@ describe('Bookmarklet compactor & builder', () => {
     assert.ok(url.startsWith('javascript:(function()'));
     assert.equal(url.includes('#'), false, 'raw # must be percent-encoded');
     assert.equal(url.includes('?'), false, 'raw ? must be percent-encoded');
-    assert.ok(url.length < 64 * 1024, `bookmarklet too large: ${url.length} bytes`);
+    assert.ok(
+      url.length < bookmarklet.MAX_BOOKMARKLET_BYTES,
+      `bookmarklet too large: ${url.length} bytes`
+    );
 
-    const decoded = decodeURIComponent(url.slice('javascript:'.length));
+    const decoded = bookmarklet.decodeBookmarkletUrl(url);
     // Must parse as valid JavaScript with zero syntax errors
     assert.doesNotThrow(() => new vm.Script(decoded, { filename: 'gmail-topn.bookmarklet.js' }));
+    assert.throws(() => bookmarklet.decodeBookmarkletUrl('https://example.com'), /javascript:/);
   });
 });
