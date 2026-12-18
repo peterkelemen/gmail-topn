@@ -798,7 +798,13 @@
     const encoded = wrapped.replace(/[\x00-\x20\x7f"#%?<>]|[^\x00-\x7f]+/g, (m) =>
       encodeURIComponent(m)
     );
-    return 'javascript:' + encoded;
+    const url = 'javascript:' + encoded;
+    if (url.length >= MAX_BOOKMARKLET_BYTES) {
+      throw new Error(
+        `Bookmarklet exceeds ${MAX_BOOKMARKLET_BYTES.toLocaleString()} byte budget (${url.length.toLocaleString()} bytes)`
+      );
+    }
+    return url;
   }
 
   function decodeBookmarkletUrl(url) {

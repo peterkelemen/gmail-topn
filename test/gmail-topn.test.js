@@ -915,6 +915,10 @@ describe('Bookmarklet compactor & builder', () => {
     // Must parse as valid JavaScript with zero syntax errors
     assert.doesNotThrow(() => new vm.Script(decoded, { filename: 'gmail-topn.bookmarklet.js' }));
     assert.throws(() => bookmarklet.decodeBookmarkletUrl('https://example.com'), /javascript:/);
+    assert.throws(
+      () => bookmarklet.buildBookmarkletUrl(`'${'a'.repeat(bookmarklet.MAX_BOOKMARKLET_BYTES)}'`),
+      /byte budget/
+    );
 
     // Output must be byte-for-byte identical between Node globalThis and a browser window
     const bmkSrc = fs.readFileSync(path.join(__dirname, '..', 'bookmarklet.js'), 'utf8');
