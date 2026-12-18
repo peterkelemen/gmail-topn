@@ -91,8 +91,10 @@
   }
 
   function detectOwnEmail(doc) {
+    const emailInTextRx = /[^\s@<>"'()]+@[^\s@<>"'()]+\.[^\s@<>"'()]+/g;
+
     // 1. Gmail page title format: "Search results - user@gmail.com - Gmail"
-    const titleMatches = doc.title.match(/[^\s@<>"'()]+@[^\s@<>"'()]+\.[^\s@<>"'()]+/g);
+    const titleMatches = doc.title.match(emailInTextRx);
     if (titleMatches) {
       const candidate = normalizeEmail(titleMatches[titleMatches.length - 1]);
       if (candidate) return candidate;
@@ -101,10 +103,9 @@
     // 2. Google Account avatar button aria-label: "Google Account: Name (user@gmail.com)"
     const accountLinks = doc.querySelectorAll('a[aria-label*="@"], button[aria-label*="@"]');
     for (const el of accountLinks) {
-      const label = el.getAttribute('aria-label') || '';
-      const match = label.match(/\(([^()\s]+@[^()\s]+)\)/) || label.match(/[^\s@()]+@[^\s@()]+\.[^\s@()]+/);
-      if (match) {
-        const candidate = normalizeEmail(match[1] || match[0]);
+      const matches = (el.getAttribute('aria-label') || '').match(emailInTextRx);
+      if (matches) {
+        const candidate = normalizeEmail(matches[0]);
         if (candidate) return candidate;
       }
     }
