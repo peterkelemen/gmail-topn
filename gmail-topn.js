@@ -227,46 +227,91 @@
     return str;
   }
 
-  // One column table per view, shared by CSV, TSV, and console.table exports.
+  function formatSenderSummary(item, unit, limit, ellipsis) {
+    const shown = item.topSenders.slice(0, limit).join(', ');
+    const tail = ellipsis && item.uniqueSenderCount > limit ? '…' : '';
+    return `${item.uniqueSenderCount} ${unit}: ${shown}${tail}`;
+  }
+
+  // Single per-view descriptor shared by CSV/TSV/console exports, the HTML report, and the UI.
   // Each column: [header, getter, exportOnly]; exportOnly columns are skipped in console.table.
   const pctCell = (x) => x.pct.toFixed(2) + '%';
   const topSendersCell = (x) => x.topSenders.slice(0, 5).join('; ');
-  const VIEW_COLUMNS = {
-    senders: [
-      ['Rank', (s) => s.rank],
-      ['Email', (s) => s.email],
-      ['Display Name', (s) => s.name],
-      ['Domain', (s) => s.domain],
-      ['Unread Threads', (s) => s.threadCount],
-      ['% of Scanned', pctCell],
-      ['Sample Subject', (s) => s.sampleSubjects[0] || '', true],
-      ['Gmail Search Query', (s) => s.query],
-      ['Gmail URL', (s) => s.url, true],
-    ],
-    domains: [
-      ['Rank', (d) => d.rank],
-      ['Domain', (d) => d.domain],
-      ['Unread Threads', (d) => d.threadCount],
-      ['% of Scanned', pctCell],
-      ['Unique Senders', (d) => d.uniqueSenderCount],
-      ['Top Sender Addresses', topSendersCell, true],
-      ['Gmail Search Query', (d) => d.query],
-      ['Gmail URL', (d) => d.url, true],
-    ],
-    subjects: [
-      ['Rank', (s) => s.rank],
-      ['Subject', (s) => s.subject],
-      ['Unread Threads', (s) => s.threadCount],
-      ['% of Scanned', pctCell],
-      ['Unique Senders', (s) => s.uniqueSenderCount],
-      ['Top Sender Addresses', topSendersCell, true],
-      ['Gmail Search Query', (s) => s.query],
-      ['Gmail URL', (s) => s.url, true],
-    ],
+  const VIEWS = {
+    senders: {
+      singular: 'Sender',
+      plural: 'Senders',
+      label: 'Top Senders',
+      csvPrefix: 'gmail-topn',
+      getId: (x) => x.email,
+      matches: (x, q) =>
+        x.email.includes(q) || (x.name && x.name.toLowerCase().includes(q)) || x.domain.includes(q),
+      primary: (x) => x.name || x.email,
+      secondary: (x) => (x.name ? x.email : x.domain),
+      openedLabel: (x) => x.email,
+      reportSub: (s) => s.email,
+      reportExtra: (s) => s.sampleSubjects[0] || '',
+      columns: [
+        ['Rank', (s) => s.rank],
+        ['Email', (s) => s.email],
+        ['Display Name', (s) => s.name],
+        ['Domain', (s) => s.domain],
+        ['Unread Threads', (s) => s.threadCount],
+        ['% of Scanned', pctCell],
+        ['Sample Subject', (s) => s.sampleSubjects[0] || '', true],
+        ['Gmail Search Query', (s) => s.query],
+        ['Gmail URL', (s) => s.url, true],
+      ],
+    },
+    domains: {
+      singular: 'Domain',
+      plural: 'Domains',
+      label: 'Top Domains',
+      csvPrefix: 'gmail-topn-domains',
+      getId: (d) => d.domain,
+      matches: (d, q) => d.domain.includes(q) || d.topSenders.some((addr) => addr.includes(q)),
+      primary: (d) => d.domain,
+      secondary: (d) => formatSenderSummary(d, 'address(es)', 2, true),
+      openedLabel: (d) => '@' + d.domain,
+      reportSub: (d) => formatSenderSummary(d, 'sender(s)', 3, false),
+      columns: [
+        ['Rank', (d) => d.rank],
+        ['Domain', (d) => d.domain],
+        ['Unread Threads', (d) => d.threadCount],
+        ['% of Scanned', pctCell],
+        ['Unique Senders', (d) => d.uniqueSenderCount],
+        ['Top Sender Addresses', topSendersCell, true],
+        ['Gmail Search Query', (d) => d.query],
+        ['Gmail URL', (d) => d.url, true],
+      ],
+    },
+    subjects: {
+      singular: 'Subject',
+      plural: 'Subjects',
+      label: 'Top Subjects',
+      csvPrefix: 'gmail-topn-subjects',
+      getId: (s) => s.normalizedKey,
+      matches: (s, q) =>
+        s.subject.toLowerCase().includes(q) || s.topSenders.some((addr) => addr.includes(q)),
+      primary: (s) => s.subject,
+      secondary: (s) => formatSenderSummary(s, 'sender(s)', 2, true),
+      openedLabel: (s) => s.subject.slice(0, 32),
+      reportSub: (s) => formatSenderSummary(s, 'sender(s)', 3, false),
+      columns: [
+        ['Rank', (s) => s.rank],
+        ['Subject', (s) => s.subject],
+        ['Unread Threads', (s) => s.threadCount],
+        ['% of Scanned', pctCell],
+        ['Unique Senders', (s) => s.uniqueSenderCount],
+        ['Top Sender Addresses', topSendersCell, true],
+        ['Gmail Search Query', (s) => s.query],
+        ['Gmail URL', (s) => s.url, true],
+      ],
+    },
   };
 
   function formatDelimited(rows, view, sep, cell) {
-    const cols = VIEW_COLUMNS[view];
+    const cols = VIEWS[view].columns;
     return [
       cols.map(([header]) => cell(header)).join(sep),
       ...rows.map((r) => cols.map(([, get]) => cell(get(r))).join(sep)),
@@ -283,7 +328,7 @@
   }
 
   function toConsoleRows(rows, view) {
-    const cols = VIEW_COLUMNS[view].filter(([, , exportOnly]) => !exportOnly);
+    const cols = VIEWS[view].columns.filter(([, , exportOnly]) => !exportOnly);
     return rows.map((r) => Object.fromEntries(cols.map(([header, get]) => [header, get(r)])));
   }
 
@@ -296,55 +341,32 @@
       .replace(/'/g, '&#39;');
   }
 
-  function formatSenderSummary(item, unit, limit, ellipsis) {
-    const shown = item.topSenders.slice(0, limit).join(', ');
-    const tail = ellipsis && item.uniqueSenderCount > limit ? '…' : '';
-    return `${item.uniqueSenderCount} ${unit}: ${shown}${tail}`;
-  }
-
   function buildStandaloneHtmlReport(summary, topN) {
-    const senders = summary.senders.slice(0, topN);
-    const domains = summary.domains.slice(0, topN);
-    const subjects = summary.subjects.slice(0, topN);
-
-    const renderCard = (plural, colName, items, renderDetail) => {
-      const rows = items
-        .map(
-          (item) =>
-            '<tr><td><input type="checkbox" aria-label="Mark done"></td>' +
-            `<td class="num">${item.rank}</td><td>${renderDetail(item)}</td>` +
-            `<td class="num"><strong>${item.threadCount}</strong></td>` +
-            `<td class="num">${item.pct.toFixed(1)}%</td>` +
-            `<td><a class="btn" href="${escapeHtml(item.url)}" target="_blank" rel="noopener">Open in Gmail</a></td></tr>`
-        )
-        .join('');
-      return (
-        `<div class="card"><h2>Top ${items.length} ${plural}</h2><table>` +
-        `<thead><tr><th></th><th class="num">#</th><th>${colName}</th><th class="num">Threads</th><th class="num">%</th><th>Action</th></tr></thead>` +
-        `<tbody>${rows}</tbody></table></div>`
-      );
-    };
-
-    const sendersCard = renderCard(
-      'Senders',
-      'Sender',
-      senders,
-      (s) =>
-        `<div class="primary">${escapeHtml(s.name || s.email)}</div>` +
-        `<div class="sub">${escapeHtml(s.email)}</div>` +
-        (s.sampleSubjects[0] ? `<div class="subj">${escapeHtml(s.sampleSubjects[0])}</div>` : '')
-    );
-    const renderGroupCard = (plural, colName, items, getPrimary) =>
-      renderCard(
-        plural,
-        colName,
-        items,
-        (item) =>
-          `<div class="primary">${escapeHtml(getPrimary(item))}</div>` +
-          `<div class="sub">${escapeHtml(formatSenderSummary(item, 'sender(s)', 3, false))}</div>`
-      );
-    const domainsCard = renderGroupCard('Domains', 'Domain', domains, (d) => d.domain);
-    const subjectsCard = renderGroupCard('Subjects', 'Subject', subjects, (s) => s.subject);
+    const cards = Object.entries(VIEWS)
+      .map(([key, view]) => {
+        const items = summary[key].slice(0, topN);
+        const rows = items
+          .map((item) => {
+            const extra = view.reportExtra ? view.reportExtra(item) : '';
+            return (
+              '<tr><td><input type="checkbox" aria-label="Mark done"></td>' +
+              `<td class="num">${item.rank}</td><td>` +
+              `<div class="primary">${escapeHtml(view.primary(item))}</div>` +
+              `<div class="sub">${escapeHtml(view.reportSub(item))}</div>` +
+              (extra ? `<div class="subj">${escapeHtml(extra)}</div>` : '') +
+              `</td><td class="num"><strong>${item.threadCount}</strong></td>` +
+              `<td class="num">${item.pct.toFixed(1)}%</td>` +
+              `<td><a class="btn" href="${escapeHtml(item.url)}" target="_blank" rel="noopener">Open in Gmail</a></td></tr>`
+            );
+          })
+          .join('');
+        return (
+          `<div class="card"><h2>Top ${items.length} ${view.plural}</h2><table>` +
+          `<thead><tr><th></th><th class="num">#</th><th>${view.singular}</th><th class="num">Threads</th><th class="num">%</th><th>Action</th></tr></thead>` +
+          `<tbody>${rows}</tbody></table></div>`
+        );
+      })
+      .join('');
 
     const reportCss =
       'body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;max-width:1080px;margin:28px auto;padding:0 20px;color:#1f2937;background:#f8fafc}' +
@@ -358,17 +380,19 @@
       '.btn{display:inline-block;padding:5px 10px;background:#1a73e8;color:#fff;text-decoration:none;border-radius:6px;font-size:12px;font-weight:500;white-space:nowrap}' +
       '.btn:hover{background:#1557b0}tr:has(input:checked) td{opacity:.45;text-decoration:line-through}';
 
+    const uniqueCounts = Object.keys(VIEWS)
+      .map((k) => `Unique ${k}: <strong>${summary[k].length}</strong>`)
+      .join(' &middot; ');
+
     return (
       '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
       `<title>Gmail Top N Report (${escapeHtml(summary.baseQuery)})</title>` +
       `<style>${reportCss}</style></head><body><h1>Gmail Top N Report</h1>` +
       `<div class="meta">Query: <code>${escapeHtml(summary.baseQuery)}</code> &middot; ` +
       `Scanned <strong>${summary.totalThreads}</strong> unique threads across <strong>${summary.pagesScanned}</strong> page(s) &middot; ` +
-      `Unique senders: <strong>${summary.senders.length}</strong> &middot; ` +
-      `Unique domains: <strong>${summary.domains.length}</strong> &middot; ` +
-      `Unique subjects: <strong>${summary.subjects.length}</strong> &middot; ` +
+      `${uniqueCounts} &middot; ` +
       `Generated: ${escapeHtml(summary.generatedAt)}</div>` +
-      `${sendersCard}${domainsCard}${subjectsCard}</body></html>`
+      `${cards}</body></html>`
     );
   }
 
@@ -1292,41 +1316,9 @@
     [statusLine, metricsLine]
   );
 
-  const TAB_CONFIG = {
-    senders: {
-      label: 'Top Senders',
-      csvPrefix: 'gmail-topn',
-      getId: (x) => x.email,
-      matches: (x, q) =>
-        x.email.includes(q) || (x.name && x.name.toLowerCase().includes(q)) || x.domain.includes(q),
-      primary: (x) => x.name || x.email,
-      secondary: (x) => (x.name ? x.email : x.domain),
-      openedLabel: (x) => x.email,
-    },
-    domains: {
-      label: 'Top Domains',
-      csvPrefix: 'gmail-topn-domains',
-      getId: (d) => d.domain,
-      matches: (d, q) => d.domain.includes(q) || d.topSenders.some((addr) => addr.includes(q)),
-      primary: (d) => d.domain,
-      secondary: (d) => formatSenderSummary(d, 'address(es)', 2, true),
-      openedLabel: (d) => '@' + d.domain,
-    },
-    subjects: {
-      label: 'Top Subjects',
-      csvPrefix: 'gmail-topn-subjects',
-      getId: (s) => s.normalizedKey,
-      matches: (s, q) =>
-        s.subject.toLowerCase().includes(q) || s.topSenders.some((addr) => addr.includes(q)),
-      primary: (s) => s.subject,
-      secondary: (s) => formatSenderSummary(s, 'sender(s)', 2, true),
-      openedLabel: (s) => s.subject.slice(0, 32),
-    },
-  };
-
   // Tabs & Search Filter
   const tabButtons = {};
-  for (const [tabKey, cfg] of Object.entries(TAB_CONFIG)) {
+  for (const [tabKey, cfg] of Object.entries(VIEWS)) {
     tabButtons[tabKey] = makeBtn(cfg.label, { compact: true }, () => {
       state.activeTab = tabKey;
       updateTabButtons();
@@ -1394,7 +1386,7 @@
         return;
       }
       const view = state.activeTab;
-      showFeedback(await action(getSummary(), TAB_CONFIG[view], view));
+      showFeedback(await action(getSummary(), VIEWS[view], view));
     });
   }
 
@@ -1643,7 +1635,7 @@
       return;
     }
 
-    const tab = TAB_CONFIG[state.activeTab];
+    const tab = VIEWS[state.activeTab];
     const list = getSummary()[state.activeTab];
     const filtered = state.filterText
       ? list.filter((item) => tab.matches(item, state.filterText))
@@ -1850,8 +1842,8 @@
     getSummary,
     // getTop('domains', 25); defaults to the panel's active tab and Top N setting
     getTop: (view = state.activeTab, n = state.topN) => {
-      if (!Object.hasOwn(TAB_CONFIG, view)) {
-        throw new Error(`[Gmail Top N] view must be one of: ${Object.keys(TAB_CONFIG).join(', ')}`);
+      if (!Object.hasOwn(VIEWS, view)) {
+        throw new Error(`[Gmail Top N] view must be one of: ${Object.keys(VIEWS).join(', ')}`);
       }
       return getSummary()[view].slice(0, n);
     },
