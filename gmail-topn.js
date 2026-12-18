@@ -529,9 +529,10 @@
     if (el.style && (el.style.display === 'none' || el.style.visibility === 'hidden')) {
       return false;
     }
+    let cs = null;
     if (win && typeof win.getComputedStyle === 'function') {
       try {
-        const cs = win.getComputedStyle(el);
+        cs = win.getComputedStyle(el);
         if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false;
       } catch (_) {
         // Ignore mock elements
@@ -543,16 +544,7 @@
     }
     if ('offsetParent' in el && el.offsetParent === null) {
       // Allow fixed elements (their offsetParent is null even when visible)
-      if (win && typeof win.getComputedStyle === 'function') {
-        try {
-          const cs = win.getComputedStyle(el);
-          if (!cs || cs.position !== 'fixed') return false;
-        } catch (_) {
-          return false;
-        }
-      } else {
-        return false;
-      }
+      if (!cs || cs.position !== 'fixed') return false;
     }
     return true;
   }
@@ -591,6 +583,16 @@
         r.querySelector('span[email], [data-hovercard-id*="@"]') !== null
     );
     return rows;
+  }
+
+  function getDirectRowThreadId(row) {
+    const legacyIdEl = row.querySelector('[data-legacy-thread-id]');
+    if (legacyIdEl) {
+      const id = legacyIdEl.getAttribute('data-legacy-thread-id');
+      if (id) return id;
+    }
+    const threadIdEl = row.querySelector('[data-thread-id]');
+    return (threadIdEl && threadIdEl.getAttribute('data-thread-id')) || '';
   }
 
   function extractThreadFromRow(row, ownEmail, win) {
@@ -650,11 +652,8 @@
       : '';
 
     // Stable Gmail thread ID extraction
-    const legacyIdEl = row.querySelector('[data-legacy-thread-id]');
-    const threadIdEl = row.querySelector('[data-thread-id]');
     const threadId =
-      (legacyIdEl && legacyIdEl.getAttribute('data-legacy-thread-id')) ||
-      (threadIdEl && threadIdEl.getAttribute('data-thread-id')) ||
+      getDirectRowThreadId(row) ||
       `fp:${senders.map((s) => s.email).sort().join(',')}|${subject}|${dateText}`;
 
     const isUnread =
@@ -1907,8 +1906,13 @@
       if (rows.length > 0) {
         const currentIds = [];
         for (const r of rows) {
-          const parsed = extractThreadFromRow(r, state.ownEmail, win);
-          if (parsed) currentIds.push(parsed.threadId);
+          const directId = getDirectRowThreadId(r);
+          if (directId) {
+            currentIds.push(directId);
+          } else {
+            const parsed = extractThreadFromRow(r, state.ownEmail, win);
+            if (parsed) currentIds.push(parsed.threadId);
+          }
         }
         const currentFp = currentIds.join('|');
         const currentRange = extractPageRangeInfo(doc, win);
@@ -2016,7 +2020,6 @@
         );
 
         if (waitRes.reason === 'stopped') {
-          state.statusMessage = `Scan stopped early. Showing results from ${state.threads.size.toLocaleString()} threads across ${state.pagesScanned} page(s).`;
           break;
         }
         if (!waitRes.changed) {
@@ -2035,8 +2038,8 @@
       state.scanning = false;
       state.paused = false;
       state.finishedAt = Date.now();
-      if (state.stopped && !state.statusMessage.includes('stopped')) {
-        state.statusMessage = `Scan stopped. Showing top results from ${state.threads.size.toLocaleString()} threads.`;
+      if (state.stopped) {
+        state.statusMessage = `Scan stopped early. Showing results from ${state.threads.size.toLocaleString()} threads across ${state.pagesScanned} page(s).`;
       }
       recomputeSummary();
       if (state.pagesScanned > 0) {
