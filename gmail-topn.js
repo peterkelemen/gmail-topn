@@ -240,8 +240,23 @@
 
   // Single per-view descriptor shared by CSV/TSV/console exports, the HTML report, and the UI.
   // Each column: [header, getter, exportOnly]; exportOnly columns are skipped in console.table.
-  const pctCell = (x) => x.pct.toFixed(2) + '%';
-  const topSendersCell = (x) => x.topSenders.slice(0, 5).join('; ');
+  const makeViewColumns = (idCols, extraCols) => [
+    ['Rank', (x) => x.rank],
+    ...idCols,
+    ['Unread Threads', (x) => x.threadCount],
+    ['% of Scanned', (x) => x.pct.toFixed(2) + '%'],
+    ...extraCols,
+    ['Gmail Search Query', (x) => x.query],
+    ['Gmail URL', (x) => x.url, true],
+  ];
+  const groupedViewColumns = (header, get) =>
+    makeViewColumns(
+      [[header, get]],
+      [
+        ['Unique Senders', (x) => x.uniqueSenderCount],
+        ['Top Sender Addresses', (x) => x.topSenders.slice(0, 5).join('; '), true],
+      ]
+    );
   const VIEWS = {
     senders: {
       singular: 'Sender',
@@ -256,17 +271,14 @@
       openedLabel: (x) => x.email,
       reportSub: (s) => s.email,
       reportExtra: (s) => s.sampleSubjects[0] || '',
-      columns: [
-        ['Rank', (s) => s.rank],
-        ['Email', (s) => s.email],
-        ['Display Name', (s) => s.name],
-        ['Domain', (s) => s.domain],
-        ['Unread Threads', (s) => s.threadCount],
-        ['% of Scanned', pctCell],
-        ['Sample Subject', (s) => s.sampleSubjects[0] || '', true],
-        ['Gmail Search Query', (s) => s.query],
-        ['Gmail URL', (s) => s.url, true],
-      ],
+      columns: makeViewColumns(
+        [
+          ['Email', (s) => s.email],
+          ['Display Name', (s) => s.name],
+          ['Domain', (s) => s.domain],
+        ],
+        [['Sample Subject', (s) => s.sampleSubjects[0] || '', true]]
+      ),
     },
     domains: {
       singular: 'Domain',
@@ -279,16 +291,7 @@
       secondary: (d) => formatSenderSummary(d, 'address(es)', 2, true),
       openedLabel: (d) => '@' + d.domain,
       reportSub: (d) => formatSenderSummary(d, 'sender(s)', 3, false),
-      columns: [
-        ['Rank', (d) => d.rank],
-        ['Domain', (d) => d.domain],
-        ['Unread Threads', (d) => d.threadCount],
-        ['% of Scanned', pctCell],
-        ['Unique Senders', (d) => d.uniqueSenderCount],
-        ['Top Sender Addresses', topSendersCell, true],
-        ['Gmail Search Query', (d) => d.query],
-        ['Gmail URL', (d) => d.url, true],
-      ],
+      columns: groupedViewColumns('Domain', (d) => d.domain),
     },
     subjects: {
       singular: 'Subject',
@@ -302,16 +305,7 @@
       secondary: (s) => formatSenderSummary(s, 'sender(s)', 2, true),
       openedLabel: (s) => s.subject.slice(0, 32),
       reportSub: (s) => formatSenderSummary(s, 'sender(s)', 3, false),
-      columns: [
-        ['Rank', (s) => s.rank],
-        ['Subject', (s) => s.subject],
-        ['Unread Threads', (s) => s.threadCount],
-        ['% of Scanned', pctCell],
-        ['Unique Senders', (s) => s.uniqueSenderCount],
-        ['Top Sender Addresses', topSendersCell, true],
-        ['Gmail Search Query', (s) => s.query],
-        ['Gmail URL', (s) => s.url, true],
-      ],
+      columns: groupedViewColumns('Subject', (s) => s.subject),
     },
   };
 
@@ -1513,9 +1507,9 @@
     ];
     if (state.threads.size > 0) {
       const summary = getSummary();
-      parts.push(`Senders: ${summary.senders.length.toLocaleString()}`);
-      parts.push(`Domains: ${summary.domains.length.toLocaleString()}`);
-      parts.push(`Subjects: ${summary.subjects.length.toLocaleString()}`);
+      for (const [key, view] of Object.entries(VIEWS)) {
+        parts.push(`${view.plural}: ${summary[key].length.toLocaleString()}`);
+      }
     }
     const scanning = isScanning();
     if (scanning || state.pagesScanned === 0) {
