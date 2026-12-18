@@ -302,26 +302,15 @@ describe('Gmail DOM extraction & resilience', () => {
 });
 
 describe('Pagination detection & Closure button dispatch', () => {
-  it('parses Gmail range counter with exact total and with "many"', () => {
-    const doc1 = makeDoc({
-      children: [makeEl({ classes: ['Dj'], text: '1–100 of 4,321' })],
+  it('reads visible Gmail range counter text and ignores hidden counters', () => {
+    const doc = makeDoc({
+      children: [
+        makeEl({ classes: ['Dj'], visible: false, text: '1–50 of 200' }),
+        makeEl({ classes: ['Dj'], text: '  1–100   of 4,321  ' }),
+      ],
     });
-    assert.deepEqual(gts.extractPageRangeInfo(doc1, mockWin), {
-      text: '1–100 of 4,321',
-      start: 1,
-      end: 100,
-      total: 4321,
-    });
-
-    const doc2 = makeDoc({
-      children: [makeEl({ classes: ['Dj'], text: '101–200 of many' })],
-    });
-    assert.deepEqual(gts.extractPageRangeInfo(doc2, mockWin), {
-      text: '101–200 of many',
-      start: 101,
-      end: 200,
-      total: null,
-    });
+    assert.equal(gts.getPageRangeText(doc, mockWin), '1–100 of 4,321');
+    assert.equal(gts.getPageRangeText(makeDoc(), mockWin), '');
   });
 
   it('finds visible Older button and respects aria-disabled="true"', () => {

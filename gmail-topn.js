@@ -635,21 +635,9 @@
     };
   }
 
-  function extractPageRangeInfo(doc, win) {
+  function getPageRangeText(doc, win) {
     const target = visibleAll(doc, '.Dj', win)[0];
-    if (!target) return null;
-
-    const text = collapseWhitespace(target.textContent);
-    const nums = (text.match(/\d[\d,.\u00a0 ]*/g) || [])
-      .map((n) => parseInt(n.replace(/[^\d]/g, ''), 10))
-      .filter((n) => !Number.isNaN(n));
-
-    return {
-      text,
-      start: nums.length >= 1 ? nums[0] : null,
-      end: nums.length >= 2 ? nums[1] : null,
-      total: nums.length >= 3 ? nums[2] : null,
-    };
+    return target ? collapseWhitespace(target.textContent) : '';
   }
 
   function isButtonDisabled(btn) {
@@ -738,7 +726,7 @@
       findActiveMainContainer,
       getVisibleThreadRows,
       extractThreadFromRow,
-      extractPageRangeInfo,
+      getPageRangeText,
       isButtonDisabled,
       findOlderButton,
       isGmailLoading,
@@ -1460,9 +1448,9 @@
       parts.push(`Subjects: ${summary.subjects.length.toLocaleString()}`);
     }
     if (state.scanning || state.pagesScanned === 0) {
-      const range = extractPageRangeInfo(doc, win);
-      if (range && range.text) {
-        parts.push(`Gmail view: ${range.text}`);
+      const rangeText = getPageRangeText(doc, win);
+      if (rangeText) {
+        parts.push(`Gmail view: ${rangeText}`);
       }
     }
     if (state.startedAt) {
@@ -1683,8 +1671,7 @@
       const rows = getVisibleThreadRows(doc, win);
       if (rows.length > 0) {
         const currentFp = pageFingerprint(rows);
-        const currentRange = extractPageRangeInfo(doc, win);
-        const currentRangeText = currentRange ? currentRange.text : '';
+        const currentRangeText = getPageRangeText(doc, win);
 
         if (
           currentFp &&
@@ -1753,7 +1740,7 @@
         }
         if (state.stopped) break;
 
-        const rangeBefore = extractPageRangeInfo(doc, win);
+        const rangeBefore = getPageRangeText(doc, win);
         const pageResult = scanCurrentPage();
 
         if (pageResult.rowCount === 0 && state.pagesScanned === 0) {
@@ -1783,7 +1770,7 @@
 
         const waitRes = await waitForPageChange(
           pageResult.fingerprint,
-          rangeBefore ? rangeBefore.text : '',
+          rangeBefore,
           older.button
         );
 
