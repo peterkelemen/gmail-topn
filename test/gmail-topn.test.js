@@ -897,6 +897,10 @@ describe('Bookmarklet compactor & builder', () => {
     // Bails out safely when eval or with appears
     const withEval = 'const keepMe = 1; eval("keepMe");';
     assert.ok(bookmarklet.mangleLocals(withEval).includes('keepMe'));
+
+    // Octal and BigInt literals are not misparsed as identifiers during mangling
+    const numericSample = '(function(){ const o77 = 1; const n = 2; return Number(10n) + 0o77 + o77 + n; })()';
+    assert.equal(vm.runInNewContext(bookmarklet.mangleLocals(numericSample)), 76);
   });
 
   it('builds a valid, self-contained bookmarklet URI from gmail-topn.js under 64 KB', () => {

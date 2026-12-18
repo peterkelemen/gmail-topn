@@ -188,11 +188,11 @@
         continue;
       }
 
-      // Numeric literals
+      // Numeric literals (decimal, hex, binary, octal, BigInt, separators)
       if (ch >= '0' && ch <= '9') {
         const start = i;
         i += 1;
-        while (i < len && /[0-9a-fA-FxX._]/.test(src[i])) i += 1;
+        while (i < len && /[0-9a-fA-FxXbBoOn._]/.test(src[i])) i += 1;
         tokens.push({ type: 'other', value: src.slice(start, i) });
         prevTokenKind = 'value';
         continue;
