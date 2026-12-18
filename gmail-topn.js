@@ -510,6 +510,41 @@
     };
   }
 
+  // Match the same groups as aggregateResults, including normalized subjects.
+  function planCleanup(threads, selected) {
+    let covered = 0;
+    for (const { subject, senders } of threads.values()) {
+      if (
+        selected.has('subjects:' + normalizeSubject(subject).key) ||
+        senders.some(({ email }) =>
+          selected.has('senders:' + email) || selected.has('domains:' + extractDomain(email))
+        )
+      ) {
+        covered += 1;
+      }
+    }
+    const matches = Array.from(selected.values()).reduce((sum, item) => sum + item.threadCount, 0);
+    return { covered, overlap: matches - covered, remaining: threads.size - covered };
+  }
+
+  function buildPreviewQuery(baseQuery, selected) {
+    if (!selected.size || !baseQuery || /[{}()]|\bOR\b/i.test(baseQuery)) return null;
+    const clauses = [];
+    for (const [key, item] of selected) {
+      if (key.startsWith('subjects:')) {
+        if (item.isEmpty || /["{}()]/.test(item.subject) || !item.subject) return null;
+        clauses.push(`subject:"${item.subject}"`);
+      } else {
+        const address = item.email || '@' + item.domain;
+        if (!/^[\w.+-]*@[\w.-]+$/.test(address)) return null;
+        clauses.push('from:' + address);
+      }
+    }
+    const query = `${baseQuery} {${clauses.join(' ')}}`;
+    // Keep long selections local instead of risking a truncated search.
+    return buildGmailSearchHash(query).length <= 1800 ? query : null;
+  }
+
   // ---------------------------------------------------------------------------
   // Gmail DOM helpers (resilient to hidden SPA views & obfuscated classes)
   // ---------------------------------------------------------------------------
@@ -711,6 +746,8 @@
       escapeHtml,
       buildStandaloneHtmlReport,
       aggregateResults,
+      planCleanup,
+      buildPreviewQuery,
       isElementVisible,
       findActiveMainContainer,
       getVisibleThreadRows,
@@ -1329,6 +1366,36 @@
     },
   });
 
+  // Planning is independent of the reviewed checkboxes and survives tab changes.
+  const selected = new Map();
+  const estimate = el('span', { style: { flex: '1', fontSize: '12px' } });
+  const preview = makeBtn('Preview in Gmail', {
+    compact: true,
+    title: 'Review live matches before acting. Gmail subject phrases can match longer subjects.',
+  }, () => {
+    const query = buildPreviewQuery(state.scannedBaseQuery, selected);
+    if (query) win.open(buildGmailSearchUrl(state.originAndPath, query), '_blank', 'noopener');
+  });
+  const planBar = el('div', { style: { ...BAR_BASE_STYLE, display: 'none' } }, [
+    estimate,
+    preview,
+    makeBtn('Clear', { compact: true }, () => {
+      selected.clear();
+      renderResults();
+    }),
+  ]);
+
+  function renderPlan() {
+    planBar.style.display = selected.size ? 'flex' : 'none';
+    if (!selected.size) return;
+    const { covered, overlap, remaining } = planCleanup(state.threads, selected);
+    const pct = (100 * covered / state.threads.size).toFixed(1);
+    estimate.textContent = `${selected.size} selected · ${covered} scanned threads (${pct}%) · ${overlap} duplicate matches · ${remaining} left`;
+    estimate.title = Array.from(selected.keys()).join('\n');
+    preview.disabled = !buildPreviewQuery(state.scannedBaseQuery, selected);
+    if (preview.disabled) estimate.textContent += ' · Local estimate only';
+  }
+
   // Export footer
   const exportFeedback = el('span', {
     style: { fontSize: '11px', color: '#059669', marginLeft: 'auto' },
@@ -1394,6 +1461,7 @@
     controlsBar,
     statusBar,
     tabsBar,
+    planBar,
     resultsContainer,
     footer
   );
@@ -1475,6 +1543,8 @@
     }
 
     resultsContainer.replaceChildren();
+    if (state.scanning || !state.threads.size) selected.clear();
+    renderPlan();
 
     if (state.threads.size === 0) {
       resultsContainer.appendChild(
@@ -1509,6 +1579,21 @@
       const key = `${state.activeTab}:${tab.getId(item)}`;
       const isDone = state.doneKeys.has(key);
       const barWidth = Math.max(4, Math.round((item.threadCount / maxCount) * 100));
+
+      const planBtn = makeBtn('', { compact: true }, () => {
+        if (selected.has(key)) selected.delete(key);
+        else selected.set(key, item);
+        updatePlanButton();
+        renderPlan();
+      });
+      function updatePlanButton() {
+        const active = selected.has(key);
+        planBtn.textContent = active ? '−' : '+';
+        planBtn.title = active ? 'Remove from cleanup estimate' : 'Add to cleanup estimate';
+        planBtn.setAttribute('aria-label', planBtn.title + ': ' + tab.primary(item));
+        planBtn.setAttribute('aria-pressed', String(active));
+      }
+      updatePlanButton();
 
       const checkbox = el('input', {
         type: 'checkbox',
@@ -1605,6 +1690,7 @@
               }),
             ]
           ),
+          state.scanning ? null : planBtn,
           openBtn,
         ]
       );
