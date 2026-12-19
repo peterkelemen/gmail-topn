@@ -114,7 +114,13 @@ function makeEl({
       for (const fn of listeners[ev.type] || []) fn(ev);
     },
     click: (extra = {}) => {
-      el.dispatchEvent({ type: 'click', target: el, preventDefault() {}, stopPropagation() {}, ...extra });
+      el.dispatchEvent({
+        type: 'click',
+        target: el,
+        preventDefault() {},
+        stopPropagation() {},
+        ...extra,
+      });
     },
     append(...nodes) {
       for (const n of nodes) {
@@ -138,8 +144,7 @@ function makeEl({
         el.parentElement = null;
       }
     },
-    getBoundingClientRect: () =>
-      visible ? { width: 100, height: 24 } : { width: 0, height: 0 },
+    getBoundingClientRect: () => (visible ? { width: 100, height: 24 } : { width: 0, height: 0 }),
     contains: (other) => {
       let cur = other;
       while (cur) {
@@ -262,13 +267,18 @@ describe('Gmail hash & URL helpers', () => {
     assert.equal(gts.parseQueryFromHash('#drafts').baseQuery, 'in:drafts');
     assert.equal(gts.parseQueryFromHash('#spam/p2').baseQuery, 'in:spam');
     assert.equal(gts.parseQueryFromHash('#trash').baseQuery, 'in:trash');
-    assert.equal(gts.parseQueryFromHash('#category/promotions').baseQuery, 'in:inbox category:promotions');
+    assert.equal(
+      gts.parseQueryFromHash('#category/promotions').baseQuery,
+      'in:inbox category:promotions'
+    );
     assert.equal(gts.parseQueryFromHash('#label/My+Receipts').baseQuery, 'label:"My Receipts"');
     assert.equal(gts.parseQueryFromHash('#label/Work%2FProjects').baseQuery, 'label:Work/Projects');
   });
 
   it('ignores an open thread ID segment after the view', () => {
-    const openFromUnread = gts.parseQueryFromHash('#search/in%3Ainbox+is%3Aunread/FMfcgzQXJWDsKmGx');
+    const openFromUnread = gts.parseQueryFromHash(
+      '#search/in%3Ainbox+is%3Aunread/FMfcgzQXJWDsKmGx'
+    );
     assert.equal(openFromUnread.baseQuery, 'in:inbox is:unread');
     assert.equal(openFromUnread.isDefaultView, true);
     assert.equal(gts.parseQueryFromHash('#inbox/FMfcgzQXJWDsKmGx').baseQuery, 'in:inbox');
@@ -293,7 +303,10 @@ describe('Gmail hash & URL helpers', () => {
 
     const domQ = gts.buildSenderQuery('in:inbox is:unread', 'acme.com', true);
     assert.equal(domQ, 'in:inbox is:unread from:@acme.com');
-    assert.equal(gts.buildGmailSearchHash(gts.DEFAULT_UNREAD_QUERY), '#search/in%3Ainbox+is%3Aunread');
+    assert.equal(
+      gts.buildGmailSearchHash(gts.DEFAULT_UNREAD_QUERY),
+      '#search/in%3Ainbox+is%3Aunread'
+    );
   });
 
   it('normalizes subjects and builds safe Gmail subject search queries', () => {
@@ -348,9 +361,7 @@ describe('Gmail DOM extraction & resilience', () => {
       tag: 'tr',
       classes: ['zA', 'zE'],
       visible: true,
-      children: [
-        makeEl({ tag: 'span', attrs: { email: 'news@daily.io', name: 'Daily News' } }),
-      ],
+      children: [makeEl({ tag: 'span', attrs: { email: 'news@daily.io', name: 'Daily News' } })],
     });
     const activeMain = makeEl({
       attrs: { role: 'main' },
@@ -408,10 +419,23 @@ describe('Gmail DOM extraction & resilience', () => {
       children: [
         // Desktop cell
         makeEl({ tag: 'span', attrs: { email: 'me@gmail.com', name: 'me' }, text: 'me' }),
-        makeEl({ tag: 'span', attrs: { email: 'billing@cloud.com', name: 'Cloud Billing' }, text: 'Cloud Billing' }),
+        makeEl({
+          tag: 'span',
+          attrs: { email: 'billing@cloud.com', name: 'Cloud Billing' },
+          text: 'Cloud Billing',
+        }),
         // Duplicate responsive cell for the same sender
-        makeEl({ tag: 'span', attrs: { email: 'BILLING@cloud.com', name: '' }, text: 'Cloud Billing' }),
-        makeEl({ tag: 'span', classes: ['bog'], attrs: { 'data-legacy-thread-id': '18f0abc123' }, text: 'Invoice #42' }),
+        makeEl({
+          tag: 'span',
+          attrs: { email: 'BILLING@cloud.com', name: '' },
+          text: 'Cloud Billing',
+        }),
+        makeEl({
+          tag: 'span',
+          classes: ['bog'],
+          attrs: { 'data-legacy-thread-id': '18f0abc123' },
+          text: 'Invoice #42',
+        }),
       ],
     });
 
@@ -455,14 +479,24 @@ describe('Pagination detection & Closure button dispatch', () => {
       classes: ['zA'],
       children: [
         makeEl({ tag: 'span', attrs: { email: 'alice@example.com', name: 'Alice' } }),
-        makeEl({ tag: 'span', classes: ['bog'], attrs: { 'data-legacy-thread-id': 't1' }, text: 'Hello' }),
+        makeEl({
+          tag: 'span',
+          classes: ['bog'],
+          attrs: { 'data-legacy-thread-id': 't1' },
+          text: 'Hello',
+        }),
       ],
     });
     const senderlessRow = makeEl({
       tag: 'tr',
       classes: ['zA'],
       children: [
-        makeEl({ tag: 'span', classes: ['bog'], attrs: { 'data-legacy-thread-id': 't2' }, text: 'Draft' }),
+        makeEl({
+          tag: 'span',
+          classes: ['bog'],
+          attrs: { 'data-legacy-thread-id': 't2' },
+          text: 'Draft',
+        }),
       ],
     });
     const fallbackRow = makeEl({
@@ -646,7 +680,10 @@ describe('Aggregation, deduplication & exports', () => {
     assert.equal(gts.escapeCsvCell('Hello, "World"'), '"Hello, ""World"""');
     assert.equal(gts.escapeCsvCell('=HYPERLINK("http://evil")'), '"\'=HYPERLINK(""http://evil"")"');
     assert.equal(gts.escapeCsvCell('+123'), "'+123");
-    assert.equal(gts.escapeHtml(`<a href="x">'&'</a>`), '&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;');
+    assert.equal(
+      gts.escapeHtml(`<a href="x">'&'</a>`),
+      '&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;'
+    );
     assert.equal(gts.escapeHtml(null), '');
 
     const formulaTsv = gts.formatTsv(
@@ -739,7 +776,11 @@ describe('Security & Trusted Types compliance', () => {
     // Strip comments with the JS-aware compactor so URLs like https:// never hide code on the same line
     const codeOnly = bookmarklet.compactJs(src);
 
-    assert.equal(src.includes('\uFEFF'), false, 'Source must use \\uFEFF escape, not a literal BOM');
+    assert.equal(
+      src.includes('\uFEFF'),
+      false,
+      'Source must use \\uFEFF escape, not a literal BOM'
+    );
 
     const forbidden = [
       /\.innerHTML\b/,
@@ -833,10 +874,7 @@ describe('Bookmarklet compactor & builder', () => {
         '\nthis.res = { a: a.k, s: sparse.length, sum, fn: fn(3), n, m, asi: asi1 + asi2, big };',
       ctx
     );
-    assert.deepEqual(
-      { ...ctx.res },
-      { a: 1, s: 2, sum: 3, fn: 6, n: 7, m: 1, asi: 30, big: 1104 }
-    );
+    assert.deepEqual({ ...ctx.res }, { a: 1, s: 2, sum: 3, fn: 6, n: 7, m: 1, asi: 30, big: 1104 });
   });
 
   it('builds a valid, self-contained bookmarklet URI from gmail-topn.js under 64 KB', () => {
@@ -874,7 +912,9 @@ describe('Bookmarklet compactor & builder', () => {
 
 describe('Browser UI & scanner integration', () => {
   const builtBookmarkletCode = bookmarklet.decodeBookmarkletUrl(
-    bookmarklet.buildBookmarkletUrl(fs.readFileSync(path.join(__dirname, '..', 'gmail-topn.js'), 'utf8'))
+    bookmarklet.buildBookmarkletUrl(
+      fs.readFileSync(path.join(__dirname, '..', 'gmail-topn.js'), 'utf8')
+    )
   );
 
   function makeThreadRow(id, email, name, subject) {
@@ -883,7 +923,12 @@ describe('Browser UI & scanner integration', () => {
       classes: ['zA', 'zE'],
       children: [
         makeEl({ tag: 'span', attrs: { email, name } }),
-        makeEl({ tag: 'span', classes: ['bog'], attrs: { 'data-legacy-thread-id': id }, text: subject }),
+        makeEl({
+          tag: 'span',
+          classes: ['bog'],
+          attrs: { 'data-legacy-thread-id': id },
+          text: subject,
+        }),
       ],
     });
   }
@@ -912,7 +957,8 @@ describe('Browser UI & scanner integration', () => {
       innerHeight: 900,
       addEventListener() {},
       removeEventListener() {},
-      setTimeout: (fn, ms) => setTimeout(fn, fastTimers && ms < 1000 ? Math.min(ms, 5) : ms).unref(),
+      setTimeout: (fn, ms) =>
+        setTimeout(fn, fastTimers && ms < 1000 ? Math.min(ms, 5) : ms).unref(),
       clearTimeout,
       getComputedStyle: (node) => node.computedStyle,
       MouseEvent: FakeMouseEvent,

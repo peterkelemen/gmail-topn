@@ -123,7 +123,7 @@
       }
 
       // Single- or double-quoted string literal
-      if (ch === '\'' || ch === '"') {
+      if (ch === "'" || ch === '"') {
         const start = i;
         const quote = ch;
         i += 1;
@@ -220,7 +220,11 @@
         prevTokenKind = 'expr';
         continue;
       }
-      if ((ch === '=' && next === '>') || (ch === '+' && next === '+') || (ch === '-' && next === '-')) {
+      if (
+        (ch === '=' && next === '>') ||
+        (ch === '+' && next === '+') ||
+        (ch === '-' && next === '-')
+      ) {
         tokens.push({ type: 'punct', value: ch + next });
         i += 2;
         prevTokenKind = ch === '=' ? 'expr' : 'value';
@@ -290,7 +294,10 @@
 
   function stripNodeOnlyBlocks(source) {
     if (typeof source !== 'string') return '';
-    return source.replace(/\/\*\s*@node-only-start\s*\*\/[\s\S]*?\/\*\s*@node-only-end\s*\*\//g, '');
+    return source.replace(
+      /\/\*\s*@node-only-start\s*\*\/[\s\S]*?\/\*\s*@node-only-end\s*\*\//g,
+      ''
+    );
   }
 
   /**

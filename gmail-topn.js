@@ -17,7 +17,7 @@
   'use strict';
 
   // Bump VERSION by one and set VERSION_DATE to today's date on every change to this file
-  const VERSION = 110;
+  const VERSION = 111;
   const VERSION_DATE = '2026-12-19';
   const DEFAULT_UNREAD_QUERY = 'in:inbox is:unread';
   const DEFAULT_ORIGIN_AND_PATH = 'https://mail.google.com/mail/u/0/';
@@ -77,7 +77,10 @@
     if (angleMatch) {
       cleaned = angleMatch[1];
     }
-    cleaned = cleaned.replace(/^mailto:/i, '').trim().toLowerCase();
+    cleaned = cleaned
+      .replace(/^mailto:/i, '')
+      .trim()
+      .toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned)) {
       return '';
     }
@@ -671,7 +674,10 @@
       const dateText = dateEl
         ? collapseWhitespace(dateEl.getAttribute('title') || dateEl.textContent)
         : '';
-      threadId = `fp:${senders.map((s) => s.email).sort().join(',')}|${subject}|${dateText}`;
+      threadId = `fp:${senders
+        .map((s) => s.email)
+        .sort()
+        .join(',')}|${subject}|${dateText}`;
     }
 
     return { threadId, senders, subject };
@@ -1146,7 +1152,13 @@
 
   function makeBtn(label, opts, onClick) {
     const o = opts || {};
-    const bg = o.primary ? COLOR_BLUE : o.danger ? '#dc2626' : o.subtle ? COLOR_SUBTLE_BG : COLOR_WHITE;
+    const bg = o.primary
+      ? COLOR_BLUE
+      : o.danger
+        ? '#dc2626'
+        : o.subtle
+          ? COLOR_SUBTLE_BG
+          : COLOR_WHITE;
     const fg = o.primary || o.danger ? COLOR_WHITE : COLOR_TEXT;
     const border = o.primary || o.danger ? 'none' : `1px solid ${COLOR_BORDER}`;
     return el('button', {
@@ -1228,10 +1240,7 @@
     },
     [
       el('div', {}, [headerTitle, headerSubtitle]),
-      el('div', { style: { ...FLEX_ROW, gap: '6px' } }, [
-        minimizeBtn,
-        closeBtn,
-      ]),
+      el('div', { style: { ...FLEX_ROW, gap: '6px' } }, [minimizeBtn, closeBtn]),
     ]
   );
 
@@ -1248,27 +1257,23 @@
   const NAV_UNREAD_MSG = `Navigating to ${DEFAULT_UNREAD_QUERY}…`;
   let onDefaultView = false;
   let navRefreshTimer = 0;
-  const goUnreadBtn = makeBtn(
-    'Go to Unread Inbox',
-    { primary: true, compact: true },
-    () => {
-      if (isScanning()) return;
-      win.location.hash = buildGmailSearchHash(DEFAULT_UNREAD_QUERY);
-      if (state.threads.size === 0) {
-        state.statusMessage = NAV_UNREAD_MSG;
-      } else {
-        showFeedback(`Opened ${DEFAULT_UNREAD_QUERY}`);
-      }
-      renderStatus();
-      win.clearTimeout(navRefreshTimer);
-      navRefreshTimer = win.setTimeout(() => {
-        if (!isScanning() && state.statusMessage === NAV_UNREAD_MSG) {
-          state.statusMessage = 'Ready. Click Start Scan to analyze this view.';
-        }
-        refreshViewContext();
-      }, 1200);
+  const goUnreadBtn = makeBtn('Go to Unread Inbox', { primary: true, compact: true }, () => {
+    if (isScanning()) return;
+    win.location.hash = buildGmailSearchHash(DEFAULT_UNREAD_QUERY);
+    if (state.threads.size === 0) {
+      state.statusMessage = NAV_UNREAD_MSG;
+    } else {
+      showFeedback(`Opened ${DEFAULT_UNREAD_QUERY}`);
     }
-  );
+    renderStatus();
+    win.clearTimeout(navRefreshTimer);
+    navRefreshTimer = win.setTimeout(() => {
+      if (!isScanning() && state.statusMessage === NAV_UNREAD_MSG) {
+        state.statusMessage = 'Ready. Click Start Scan to analyze this view.';
+      }
+      refreshViewContext();
+    }, 1200);
+  });
   const viewBanner = el(
     'div',
     {
@@ -1362,11 +1367,23 @@
       },
     },
     [
-      el('div', { style: { ...FLEX_ROW, gap: '10px', flexWrap: 'wrap', fontSize: '12px', color: COLOR_TEXT_LABEL } }, [
-        makeLabeledControl('Top N:', topNInput),
-        makeLabeledControl('Max pages (0=all):', maxPagesInput),
-        makeLabeledControl('Delay ms:', delayInput),
-      ]),
+      el(
+        'div',
+        {
+          style: {
+            ...FLEX_ROW,
+            gap: '10px',
+            flexWrap: 'wrap',
+            fontSize: '12px',
+            color: COLOR_TEXT_LABEL,
+          },
+        },
+        [
+          makeLabeledControl('Top N:', topNInput),
+          makeLabeledControl('Max pages (0=all):', maxPagesInput),
+          makeLabeledControl('Delay ms:', delayInput),
+        ]
+      ),
       el('div', { style: { ...FLEX_ROW, gap: '6px' } }, [startBtn, pauseBtn, stopBtn]),
     ]
   );
@@ -1476,13 +1493,22 @@
         return `Saved ${tab.label} CSV`;
       }),
       makeFooterBtn('HTML Report', 'Download offline interactive HTML checklist', (s) => {
-        downloadDated('gmail-topn-report', 'html', buildStandaloneHtmlReport(s, state.topN), 'text/html;charset=utf-8');
+        downloadDated(
+          'gmail-topn-report',
+          'html',
+          buildStandaloneHtmlReport(s, state.topN),
+          'text/html;charset=utf-8'
+        );
         return 'Saved HTML';
       }),
-      makeFooterBtn('Copy TSV', 'Copy current tab as TSV for Google Sheets / Excel', async (s, _tab, view) => {
-        const ok = await copyToClipboard(formatTsv(s[view].slice(0, state.topN), view));
-        return ok ? 'Copied TSV!' : 'Copy failed';
-      }),
+      makeFooterBtn(
+        'Copy TSV',
+        'Copy current tab as TSV for Google Sheets / Excel',
+        async (s, _tab, view) => {
+          const ok = await copyToClipboard(formatTsv(s[view].slice(0, state.topN), view));
+          return ok ? 'Copied TSV!' : 'Copy failed';
+        }
+      ),
       makeFooterBtn('JSON', 'Download complete JSON data', (s) => {
         downloadDated('gmail-topn', 'json', JSON.stringify(s, null, 2), 'application/json');
         return 'Saved JSON';
@@ -1536,10 +1562,7 @@
 
   function renderStatus() {
     statusLine.textContent = state.statusMessage;
-    const parts = [
-      `Pages: ${state.pagesScanned}`,
-      `Unique threads: ${threadCountText()}`,
-    ];
+    const parts = [`Pages: ${state.pagesScanned}`, `Unique threads: ${threadCountText()}`];
     if (state.threads.size > 0) {
       const summary = getSummary();
       for (const [key, view] of Object.entries(VIEWS)) {
@@ -1548,11 +1571,7 @@
     }
     const scanning = isScanning();
     if (scanning || state.pagesScanned === 0) {
-      const range = resolveRangeLabel(
-        getPageRangeText(doc, win),
-        state.lastRangeText,
-        scanning
-      );
+      const range = resolveRangeLabel(getPageRangeText(doc, win), state.lastRangeText, scanning);
       state.lastRangeText = range.lastRange;
       if (range.text) {
         parts.push(`Gmail view: ${range.text}`);
@@ -1640,7 +1659,13 @@
         checkbox,
         el('div', {
           text: `#${item.rank}`,
-          style: { width: '28px', color: COLOR_TEXT_MUTED, fontSize: '11.5px', paddingTop: '2px', flexShrink: '0' },
+          style: {
+            width: '28px',
+            color: COLOR_TEXT_MUTED,
+            fontSize: '11.5px',
+            paddingTop: '2px',
+            flexShrink: '0',
+          },
         }),
         el('div', { style: { flex: '1', minWidth: '0' } }, [
           primaryEl,
@@ -1672,20 +1697,16 @@
             ]
           ),
         ]),
-        el(
-          'div',
-          { style: { textAlign: 'right', flexShrink: '0', minWidth: '58px' } },
-          [
-            el('div', {
-              text: item.threadCount.toLocaleString(),
-              style: { fontWeight: '700', fontSize: '13px', color: COLOR_TEXT_STRONG },
-            }),
-            el('div', {
-              text: `${item.pct.toFixed(1)}%`,
-              style: { fontSize: '11px', color: COLOR_TEXT_MUTED },
-            }),
-          ]
-        ),
+        el('div', { style: { textAlign: 'right', flexShrink: '0', minWidth: '58px' } }, [
+          el('div', {
+            text: item.threadCount.toLocaleString(),
+            style: { fontWeight: '700', fontSize: '13px', color: COLOR_TEXT_STRONG },
+          }),
+          el('div', {
+            text: `${item.pct.toFixed(1)}%`,
+            style: { fontSize: '11px', color: COLOR_TEXT_MUTED },
+          }),
+        ]),
         openBtn,
       ]
     );
@@ -1711,7 +1732,12 @@
       resultsContainer.replaceChildren(
         el('div', {
           text: 'No threads scanned yet. Tip: Set Gmail Settings → Maximum page size to 100 conversations per page for 2× faster scanning.',
-          style: { color: COLOR_TEXT_MUTED, padding: '18px 4px', lineHeight: '1.5', fontSize: '12.5px' },
+          style: {
+            color: COLOR_TEXT_MUTED,
+            padding: '18px 4px',
+            lineHeight: '1.5',
+            fontSize: '12.5px',
+          },
         })
       );
       return;
@@ -1768,7 +1794,8 @@
 
         if (
           currentFp &&
-          (currentFp !== prevFingerprint || (prevRangeText && currentRangeText && currentRangeText !== prevRangeText))
+          (currentFp !== prevFingerprint ||
+            (prevRangeText && currentRangeText && currentRangeText !== prevRangeText))
         ) {
           return 'ok';
         }
@@ -1836,8 +1863,7 @@
         const pageResult = scanCurrentPage();
 
         if (pageResult.rowCount === 0 && state.pagesScanned === 0) {
-          state.statusMessage =
-            `No email rows detected on this page. Make sure you are on a Gmail message list (e.g. ${DEFAULT_UNREAD_QUERY}).`;
+          state.statusMessage = `No email rows detected on this page. Make sure you are on a Gmail message list (e.g. ${DEFAULT_UNREAD_QUERY}).`;
           break;
         }
 
@@ -1860,11 +1886,7 @@
 
         clickClosureButton(older.button, win);
 
-        const waitRes = await waitForPageChange(
-          pageResult.fingerprint,
-          rangeBefore,
-          older.button
-        );
+        const waitRes = await waitForPageChange(pageResult.fingerprint, rangeBefore, older.button);
 
         if (waitRes === 'stopped') {
           break;
