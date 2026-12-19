@@ -45,6 +45,14 @@
   // `{` after these punctuators opens a block (or arrow/function body), not an object literal
   const BLOCK_PRECEDING_PUNCT = new Set([')', ']', '}', ';', '{', '=>', '++', '--']);
 
+  // True when `last` (the previous non-whitespace token) leaves the parser expecting an
+  // expression operand rather than a new statement, so a following `{` opens an object literal
+  function startsExpression(last) {
+    if (!last) return false;
+    if (last.type === 'punct') return !BLOCK_PRECEDING_PUNCT.has(last.value) && !last.opensBlock;
+    return last.type === 'ident' && OBJECT_PRECEDING_KEYWORDS.has(last.value);
+  }
+
   function isIdentStart(ch) {
     return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch === '_' || ch === '$';
   }
@@ -66,14 +74,16 @@
 
     // 'expr': '/' starts a regex literal; 'value': '/' is division; 'dot': after '.', next ident is a property name
     let prevTokenKind = 'expr';
-    const templateBraceDepths = [];
-    // One entry per open '(': true when it opens an if/while/for/with condition
-    const parenIsControl = [];
-    // One entry per open '{': true when it opens an object literal, after which '/' is division
-    const braceIsObject = [];
-    // Unmatched ternary '?' count per bracket level, so a ':' can be told apart from a
-    // case/default/label colon (block follows) or an object property colon (object follows)
-    const ternaryDepths = [0];
+    // One frame per open bracket, innermost last; frames[0] is the top level. Each frame has:
+    // - kind: '(', '[', '{' or '${' (a template literal expression)
+    // - isControl: '(' opens an if/while/for/with condition, so a regex may follow its ')'
+    // - isObject: '{' opens an object literal, so '/' after its '}' is division
+    // - ternaries: unmatched ternary '?' count, so a ':' can be told apart from an object
+    //   property colon (object follows) or a case/default/label colon (block follows)
+    const frames = [{ kind: 'top', isControl: false, isObject: false, ternaries: 0 }];
+    function openFrame(kind, flags) {
+      frames.push({ kind, isControl: false, isObject: false, ternaries: 0, ...flags });
+    }
 
     function pushWs(hasNewline) {
       const last = tokens[tokens.length - 1];
@@ -101,8 +111,7 @@
         if (ch === '$' && src[i + 1] === '{') {
           i += 2;
           tokens.push({ type: 'other', value: src.slice(start, i) });
-          templateBraceDepths.push(0);
-          ternaryDepths.push(0);
+          openFrame('${');
           prevTokenKind = 'expr';
           return;
         }
@@ -226,20 +235,15 @@
         continue;
       }
 
-      // Track braces inside template literal `${ ... }` expressions
-      if (templateBraceDepths.length > 0 && (ch === '{' || ch === '}')) {
-        if (ch === '{') {
-          templateBraceDepths[templateBraceDepths.length - 1] += 1;
-        } else if (templateBraceDepths[templateBraceDepths.length - 1] === 0) {
-          templateBraceDepths.pop();
-          ternaryDepths.pop();
-          tokens.push({ type: 'other', value: '}' });
-          i += 1;
-          consumeTemplateBody();
-          continue;
-        } else {
-          templateBraceDepths[templateBraceDepths.length - 1] -= 1;
-        }
+      const frame = frames[frames.length - 1];
+
+      // The '}' that ends a template literal `${ ... }` expression resumes the template text
+      if (ch === '}' && frame.kind === '${') {
+        frames.pop();
+        tokens.push({ type: 'other', value: '}' });
+        i += 1;
+        consumeTemplateBody();
+        continue;
       }
 
       // Multi-char punctuation: spread/rest `...`, arrow `=>`, `++`, `--`
@@ -261,41 +265,31 @@
       }
 
       const last = tokens.findLast((t) => t.type !== 'ws');
+      let closesValue = false; // after this closer, '/' is division
+      let opensBlock = false; // this ':' ends a case/default clause or a label
       if (ch === '(') {
-        parenIsControl.push(!!last && last.isControl === true);
+        openFrame('(', { isControl: !!last && last.isControl === true });
+      } else if (ch === '[') {
+        openFrame('[');
       } else if (ch === '{') {
-        braceIsObject.push(
-          !!last &&
-            (last.type === 'punct'
-              ? !BLOCK_PRECEDING_PUNCT.has(last.value) && !last.opensBlock
-              : last.type === 'ident' && OBJECT_PRECEDING_KEYWORDS.has(last.value))
-        );
-      }
-      const closesControlParen = ch === ')' && parenIsControl.pop() === true;
-      const closesObject = ch === '}' && braceIsObject.pop() === true;
-
-      // A ':' that ends a case/default clause or a label (not a ternary or object property)
-      let opensBlock = false;
-      const top = ternaryDepths.length - 1;
-      if (ch === '(' || ch === '[' || ch === '{') {
-        ternaryDepths.push(0);
+        openFrame('{', { isObject: startsExpression(last) });
       } else if (ch === ')' || ch === ']' || ch === '}') {
-        if (top > 0) ternaryDepths.pop();
+        if (frames.length > 1) frames.pop();
+        closesValue =
+          ch === ']' || (ch === ')' && !frame.isControl) || (ch === '}' && frame.isObject);
       } else if (ch === '?') {
         // Skip `??`, `??=` and optional chaining `?.` (but not `cond?.5:1`)
         const isOptionalChain = next === '.' && !(src[i + 2] >= '0' && src[i + 2] <= '9');
-        if (next !== '?' && src[i - 1] !== '?' && !isOptionalChain) ternaryDepths[top] += 1;
+        if (next !== '?' && src[i - 1] !== '?' && !isOptionalChain) frame.ternaries += 1;
       } else if (ch === ':') {
-        if (ternaryDepths[top] > 0) ternaryDepths[top] -= 1;
-        else opensBlock = braceIsObject[braceIsObject.length - 1] !== true;
+        if (frame.ternaries > 0) frame.ternaries -= 1;
+        else opensBlock = !frame.isObject;
       }
 
       tokens.push({ type: 'punct', value: ch, opensBlock });
       i += 1;
       if (ch === '.') prevTokenKind = 'dot';
-      else if ((ch === ')' && !closesControlParen) || ch === ']' || closesObject) {
-        prevTokenKind = 'value';
-      } else prevTokenKind = 'expr';
+      else prevTokenKind = closesValue ? 'value' : 'expr';
     }
 
     return tokens;
