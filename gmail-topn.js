@@ -150,11 +150,13 @@
     }
 
     const { base, page } = splitPageSuffix(rawHash);
-    const stripped = base.replace(/^#/, '');
-    const lower = stripped.toLowerCase();
+    // Gmail percent-encodes '/' inside search terms and label names, so any further raw
+    // segment is an open thread's ID (e.g. '#search/from%3Ax/FMfcgz…') and not part of the view
+    const [view, arg = ''] = base.replace(/^#/, '').split('/');
+    const lower = view.toLowerCase();
 
-    if (lower.startsWith('search/')) {
-      const decoded = safeDecodeGmailPart(stripped.slice('search/'.length)).trim();
+    if (lower === 'search') {
+      const decoded = safeDecodeGmailPart(arg).trim();
       const tokens = decoded.toLowerCase().split(/\s+/).filter(Boolean);
       const hasInboxToken = tokens.some((t) => t === 'in:inbox' || t === 'label:inbox');
       const hasUnreadToken = tokens.some((t) => t === 'is:unread' || t === 'label:unread');
@@ -165,11 +167,11 @@
     if (Object.hasOwn(VIEW_QUERIES, lower)) {
       return makeResult(VIEW_QUERIES[lower]);
     }
-    if (lower.startsWith('category/')) {
-      return makeResult(`in:inbox category:${stripped.slice('category/'.length).split('/')[0]}`);
+    if (lower === 'category' && arg) {
+      return makeResult(`in:inbox category:${arg}`);
     }
-    if (lower.startsWith('label/')) {
-      const lbl = safeDecodeGmailPart(stripped.slice('label/'.length));
+    if (lower === 'label' && arg) {
+      const lbl = safeDecodeGmailPart(arg);
       return makeResult(`label:${/\s/.test(lbl) ? `"${lbl}"` : lbl}`);
     }
 

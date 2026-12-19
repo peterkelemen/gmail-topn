@@ -264,6 +264,22 @@ describe('Gmail hash & URL helpers', () => {
     assert.equal(gts.parseQueryFromHash('#trash').baseQuery, 'in:trash');
     assert.equal(gts.parseQueryFromHash('#category/promotions').baseQuery, 'in:inbox category:promotions');
     assert.equal(gts.parseQueryFromHash('#label/My+Receipts').baseQuery, 'label:"My Receipts"');
+    assert.equal(gts.parseQueryFromHash('#label/Work%2FProjects').baseQuery, 'label:Work/Projects');
+  });
+
+  it('ignores an open thread ID segment after the view', () => {
+    const openFromUnread = gts.parseQueryFromHash('#search/in%3Ainbox+is%3Aunread/FMfcgzQXJWDsKmGx');
+    assert.equal(openFromUnread.baseQuery, 'in:inbox is:unread');
+    assert.equal(openFromUnread.isDefaultView, true);
+    assert.equal(gts.parseQueryFromHash('#inbox/FMfcgzQXJWDsKmGx').baseQuery, 'in:inbox');
+    assert.equal(
+      gts.parseQueryFromHash('#label/My+Receipts/FMfcgzQXJWDsKmGx').baseQuery,
+      'label:"My Receipts"'
+    );
+    assert.equal(
+      gts.parseQueryFromHash('#category/social/FMfcgzQXJWDsKmGx').baseQuery,
+      'in:inbox category:social'
+    );
   });
 
   it('preserves multi-account /mail/u/N/ path when building Gmail search URLs', () => {
