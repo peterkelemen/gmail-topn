@@ -105,6 +105,26 @@ describe('Bookmarklet compactor & builder', () => {
     assert.deepEqual({ ...ctx.res }, { r: 11, n: 1, div: 5 });
   });
 
+  it('treats / after an object literal as division, but after a block as a regex', () => {
+    const sample = [
+      'const x = { valueOf() { return 8; } } / 2; // halve it',
+      'const t = `${{ v: 9 }.v / 3}`; // inside a template',
+      'let r = 0;',
+      'if (true) { r = 1; } else { r = 2; }',
+      '/ k /.test(" k ") && (r += 10);',
+      'function f() {}',
+      '/ z /.test(" z ") && (r += 100);',
+    ].join('\n');
+
+    const compacted = bookmarklet.compactJs(sample);
+    assert.equal(compacted.includes('halve'), false);
+    assert.ok(compacted.includes('/ k /') && compacted.includes('/ z /'));
+
+    const ctx = vm.createContext({});
+    vm.runInContext(compacted + '\nthis.res = { x, t, r };', ctx);
+    assert.deepEqual({ ...ctx.res }, { x: 4, t: '3', r: 111 });
+  });
+
   it('leaves comment-like text in strings and templates, escapes, and CRLF line breaks intact', () => {
     const sample = [
       'const s = "/* x */" + \'// y\' + "a\\"b";',

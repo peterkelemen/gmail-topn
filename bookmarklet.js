@@ -29,6 +29,22 @@
   // A regex, not division, may follow the closing paren of these statements: `if (x) /re/.test(s)`
   const CONTROL_PAREN_KEYWORDS = new Set(['if', 'while', 'for', 'with']);
 
+  // `{` after these words (or after most operators) opens an object literal, not a block
+  const OBJECT_PRECEDING_KEYWORDS = new Set([
+    'return',
+    'throw',
+    'in',
+    'of',
+    'instanceof',
+    'typeof',
+    'void',
+    'delete',
+    'await',
+    'yield',
+  ]);
+  // `{` after these punctuators opens a block (or arrow/function body), not an object literal
+  const BLOCK_PRECEDING_PUNCT = new Set([')', ']', '}', ';', '{', '=>', '++', '--']);
+
   function isIdentStart(ch) {
     return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch === '_' || ch === '$';
   }
@@ -53,6 +69,8 @@
     const templateBraceDepths = [];
     // One entry per open '(': true when it opens an if/while/for/with condition
     const parenIsControl = [];
+    // One entry per open '{': true when it opens an object literal, after which '/' is division
+    const braceIsObject = [];
 
     function pushWs(hasNewline) {
       const last = tokens[tokens.length - 1];
@@ -237,17 +255,26 @@
         continue;
       }
 
+      const last = tokens.findLast((t) => t.type !== 'ws');
       if (ch === '(') {
-        const last = tokens.findLast((t) => t.type !== 'ws');
         parenIsControl.push(!!last && last.isControl === true);
+      } else if (ch === '{') {
+        braceIsObject.push(
+          !!last &&
+            (last.type === 'punct'
+              ? !BLOCK_PRECEDING_PUNCT.has(last.value)
+              : last.type === 'ident' && OBJECT_PRECEDING_KEYWORDS.has(last.value))
+        );
       }
       const closesControlParen = ch === ')' && parenIsControl.pop() === true;
+      const closesObject = ch === '}' && braceIsObject.pop() === true;
 
       tokens.push({ type: 'punct', value: ch });
       i += 1;
       if (ch === '.') prevTokenKind = 'dot';
-      else if ((ch === ')' && !closesControlParen) || ch === ']') prevTokenKind = 'value';
-      else prevTokenKind = 'expr';
+      else if ((ch === ')' && !closesControlParen) || ch === ']' || closesObject) {
+        prevTokenKind = 'value';
+      } else prevTokenKind = 'expr';
     }
 
     return tokens;
