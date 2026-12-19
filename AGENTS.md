@@ -3,7 +3,7 @@
 ## Architecture & Security Invariants
 - **Zero dependencies & 100% local:** No external network calls (`fetch`, `XMLHttpRequest`, `sendBeacon`).
 - **Trusted Types & CSP safe:** Never use `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, `eval`, `new Function`, `style.cssText`, or `<style>` injection in `gmail-topn.js`; keep inline styling on individual CSSOM properties (`Object.assign(node.style, ...)`).
-- **Bookmarklet size budget & determinism:** Keep the bookmarklet built by `scripts/build-bookmarklet.js` well under `MAX_BOOKMARKLET_BYTES` (64 KB), wrap the Node-only `module.exports` block in `/* @node-only-start */` / `/* @node-only-end */`, keep `compactJs()` identifier-preserving (used by the security test) while `buildBookmarkletUrl()` runs `mangleLocals()`, and keep mangling deterministic across Node and browsers (never branch on host `globalThis`/`window` keys).
+- **Bookmarklet size budget (KISS):** Keep the bookmarklet built by `scripts/build-bookmarklet.js` well under `MAX_BOOKMARKLET_BYTES` (64 KB) and wrap the Node-only `module.exports` block in `/* @node-only-start */` / `/* @node-only-end */`. `compactJs()` only strips comments and whitespace (identifier-preserving, also used by the security test); do not reintroduce identifier renaming or other syntax rewrites unless the budget actually requires it. Keep the build deterministic across Node and browsers (never branch on host `globalThis`/`window` keys).
 - **Export safety:** Use `'\uFEFF'` (never a literal UTF-8 BOM character) in `formatCsv()`, and keep spreadsheet formula neutralization (`neutralizeFormula()`) applied to both CSV and TSV exports.
 
 ## Gmail DOM & Scanner Invariants
