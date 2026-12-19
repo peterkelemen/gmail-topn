@@ -17,7 +17,7 @@
   'use strict';
 
   // Bump VERSION by one and set VERSION_DATE to today's date on every change to this file
-  const VERSION = 111;
+  const VERSION = 112;
   const VERSION_DATE = '2026-12-19';
   const DEFAULT_UNREAD_QUERY = 'in:inbox is:unread';
   const DEFAULT_ORIGIN_AND_PATH = 'https://mail.google.com/mail/u/0/';
@@ -870,17 +870,15 @@
     return new Promise((resolve) => win.setTimeout(resolve, ms));
   }
 
-  let wakeScanner = null;
-
   function sleepWhileRunning(ms) {
     if (state.scanState !== 'running') return Promise.resolve();
     return new Promise((resolve) => {
       const done = () => {
-        wakeScanner = null;
+        state.wakeScanner = null;
         resolve();
       };
       const timer = win.setTimeout(done, ms);
-      wakeScanner = () => {
+      state.wakeScanner = () => {
         win.clearTimeout(timer);
         done();
       };
@@ -890,8 +888,8 @@
   function waitWhilePaused() {
     if (state.scanState !== 'paused') return Promise.resolve();
     return new Promise((resolve) => {
-      wakeScanner = () => {
-        wakeScanner = null;
+      state.wakeScanner = () => {
+        state.wakeScanner = null;
         resolve();
       };
     });
@@ -944,6 +942,10 @@
     doneKeys: new Set(),
     summary: null, // cached aggregate; set to null whenever threads or scan metadata change
     lastRangeText: '',
+    onDefaultView: false, // Gmail is showing page 1 of the default unread view
+    wakeScanner: null, // ends the scanner's current delay or pause wait early
+    navRefreshTimer: 0, // delayed view refresh after Go to Unread Inbox
+    feedbackTimer: 0, // clears the footer feedback message
   };
 
   function isScanning() {
@@ -1255,8 +1257,6 @@
     },
   });
   const NAV_UNREAD_MSG = `Navigating to ${DEFAULT_UNREAD_QUERY}…`;
-  let onDefaultView = false;
-  let navRefreshTimer = 0;
   const goUnreadBtn = makeBtn('Go to Unread Inbox', { primary: true, compact: true }, () => {
     if (isScanning()) return;
     win.location.hash = buildGmailSearchHash(DEFAULT_UNREAD_QUERY);
@@ -1266,8 +1266,8 @@
       showFeedback(`Opened ${DEFAULT_UNREAD_QUERY}`);
     }
     renderStatus();
-    win.clearTimeout(navRefreshTimer);
-    navRefreshTimer = win.setTimeout(() => {
+    win.clearTimeout(state.navRefreshTimer);
+    state.navRefreshTimer = win.setTimeout(() => {
       if (!isScanning() && state.statusMessage === NAV_UNREAD_MSG) {
         state.statusMessage = 'Ready. Click Start Scan to analyze this view.';
       }
@@ -1457,11 +1457,10 @@
     style: { fontSize: '11px', color: '#059669', marginLeft: 'auto' },
   });
 
-  let feedbackTimer = 0;
   function showFeedback(msg) {
     exportFeedback.textContent = msg;
-    win.clearTimeout(feedbackTimer);
-    feedbackTimer = win.setTimeout(() => {
+    win.clearTimeout(state.feedbackTimer);
+    state.feedbackTimer = win.setTimeout(() => {
       exportFeedback.textContent = '';
     }, 3000);
   }
@@ -1556,7 +1555,7 @@
     const bannerText = `${info.isDefaultView ? 'Active' : 'Current'} view: ${info.baseQuery}`;
     viewBannerText.textContent = bannerText;
     viewBannerText.title = bannerText;
-    onDefaultView = info.isDefaultView;
+    state.onDefaultView = info.isDefaultView;
     renderStatus();
   }
 
@@ -1585,7 +1584,7 @@
     }
     metricsLine.textContent = parts.join('  ·  ');
 
-    goUnreadBtn.style.display = onDefaultView || scanning ? 'none' : 'inline-block';
+    goUnreadBtn.style.display = state.onDefaultView || scanning ? 'none' : 'inline-block';
     startBtn.style.display = scanning ? 'none' : 'inline-block';
     pauseBtn.style.display = scanning ? 'inline-block' : 'none';
     stopBtn.style.display = scanning ? 'inline-block' : 'none';
@@ -1822,7 +1821,7 @@
     state.statusMessage = pausing
       ? 'Paused — click Resume to continue or Stop to keep results so far.'
       : 'Resuming scan…';
-    if (wakeScanner) wakeScanner();
+    if (state.wakeScanner) state.wakeScanner();
     renderStatus();
   }
 
@@ -1830,13 +1829,13 @@
     if (!isScanning()) return;
     state.scanState = 'stopping';
     state.statusMessage = 'Stopping scan…';
-    if (wakeScanner) wakeScanner();
+    if (state.wakeScanner) state.wakeScanner();
     renderStatus();
   }
 
   async function startScan() {
     if (isScanning()) return;
-    win.clearTimeout(navRefreshTimer);
+    win.clearTimeout(state.navRefreshTimer);
 
     const viewInfo = parseQueryFromHash(win.location.hash);
     state.scannedBaseQuery = viewInfo.baseQuery;
