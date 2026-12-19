@@ -17,7 +17,7 @@
   'use strict';
 
   // Bump VERSION by one and set VERSION_DATE to today's date on every change to this file
-  const VERSION = 112;
+  const VERSION = 113;
   const VERSION_DATE = '2026-12-19';
   const DEFAULT_UNREAD_QUERY = 'in:inbox is:unread';
   const DEFAULT_ORIGIN_AND_PATH = 'https://mail.google.com/mail/u/0/';
@@ -1601,8 +1601,9 @@
     }
   }
 
-  function createResultRow(item, tab, maxCount) {
-    const key = `${state.activeTab}:${tab.getId(item)}`;
+  function createResultRow(item, view, maxCount) {
+    const tab = VIEWS[view];
+    const key = `${view}:${tab.getId(item)}`;
     const isDone = state.doneKeys.has(key);
     const barWidth = Math.max(4, Math.round((item.threadCount / maxCount) * 100));
 
@@ -1742,8 +1743,9 @@
       return;
     }
 
-    const tab = VIEWS[state.activeTab];
-    const list = getSummary()[state.activeTab];
+    const view = state.activeTab;
+    const tab = VIEWS[view];
+    const list = getSummary()[view];
     const filtered = state.filterText
       ? list.filter((item) => tab.matches(item, state.filterText))
       : list;
@@ -1761,7 +1763,7 @@
 
     const maxCount = visibleItems[0].threadCount;
     resultsContainer.replaceChildren(
-      ...visibleItems.map((item) => createResultRow(item, tab, maxCount))
+      ...visibleItems.map((item) => createResultRow(item, view, maxCount))
     );
   }
 
