@@ -86,26 +86,35 @@ describe('Browser UI & scanner integration', () => {
     const run = () =>
       vm.runInNewContext(builtBookmarkletCode, win, { filename: 'gmail-topn.bookmarklet.js' });
     run();
-    return { win, doc, main, openedUrls, warnings, errors, downloads, copied, tables, run };
+    const panel = doc.body.children[0];
+    return { win, doc, main, panel, openedUrls, warnings, errors, downloads, copied, tables, run };
   }
 
-  function findByText(root, text) {
-    if (root.textContent === text) return root;
+  // Gmail's "Older" pagination button; `clicks` counts how often the scanner pressed it
+  function makeOlderButton() {
+    const btn = makeEl({ attrs: { role: 'button', 'aria-label': 'Older' } });
+    btn.clicks = 0;
+    btn.addEventListener('click', () => btn.clicks++);
+    return btn;
+  }
+
+  // Panel number inputs, in order: 0 = Top N, 1 = Max pages, 2 = Delay (ms)
+  function setNumberInput(panel, index, value) {
+    const input = panel.querySelectorAll('input[type="number"]')[index];
+    input.value = String(value);
+    input.dispatchEvent({ type: 'change', target: input });
+  }
+
+  function findNode(root, predicate) {
+    if (predicate(root.textContent || '')) return root;
     for (const child of root.children || []) {
-      const hit = findByText(child, text);
+      const hit = findNode(child, predicate);
       if (hit) return hit;
     }
     return null;
   }
-
-  function findByPrefix(root, prefix) {
-    if (typeof root.textContent === 'string' && root.textContent.startsWith(prefix)) return root;
-    for (const child of root.children || []) {
-      const hit = findByPrefix(child, prefix);
-      if (hit) return hit;
-    }
-    return null;
-  }
+  const findByText = (root, text) => findNode(root, (t) => t === text);
+  const findByPrefix = (root, prefix) => findNode(root, (t) => t.startsWith(prefix));
 
   it('refuses to mount outside mail.google.com', () => {
     const { win, doc, warnings } = bootBookmarklet({ hostname: 'example.com' });
@@ -195,7 +204,7 @@ describe('Browser UI & scanner integration', () => {
   it('paginates across pages, supports Pause/Resume/Stop, and opens rows in a new tab while scanning', async () => {
     const page1Row = makeThreadRow('p1-t1', 'first@example.com', 'First', 'Page 1 Mail');
     const page2Row = makeThreadRow('p2-t1', 'second@example.com', 'Second', 'Page 2 Mail');
-    const olderBtn = makeEl({ attrs: { role: 'button', 'aria-label': 'Older' } });
+    const olderBtn = makeOlderButton();
 
     let page = 1;
     let onPage2Loaded;
@@ -203,13 +212,12 @@ describe('Browser UI & scanner integration', () => {
       onPage2Loaded = resolve;
     });
 
-    const { win, doc, main, openedUrls } = bootBookmarklet({
+    const { win, main, panel, openedUrls } = bootBookmarklet({
       hash: '#inbox',
       rows: [page1Row],
       extraChildren: [olderBtn],
       fastTimers: true,
     });
-    const [panel] = doc.body.children;
 
     olderBtn.addEventListener('click', () => {
       if (page === 1) {
@@ -244,9 +252,7 @@ describe('Browser UI & scanner integration', () => {
     assert.equal(win.location.hash, '#inbox');
 
     // Stopping during a real 5000ms post-page delay wakes immediately via clearTimeout
-    const delayInput = panel.querySelectorAll('input[type="number"]')[2];
-    delayInput.value = '5000';
-    delayInput.dispatchEvent({ type: 'change', target: delayInput });
+    setNumberInput(panel, 2, 5000);
 
     main.replaceChildren(page1Row);
     olderBtn.setAttribute('aria-disabled', 'false');
@@ -267,27 +273,22 @@ describe('Browser UI & scanner integration', () => {
 
   describe('scan loop failure paths', () => {
     it('reports an empty Gmail view without counting a page', async () => {
-      const { win, doc } = bootBookmarklet();
+      const { win, panel } = bootBookmarklet();
       await win.__gmailTopN.start();
       assert.equal(win.__gmailTopN.getSummary().pagesScanned, 0);
-      assert.ok(findByPrefix(doc.body.children[0], 'No email rows detected on this page.'));
+      assert.ok(findByPrefix(panel, 'No email rows detected on this page.'));
     });
 
     it('stops at the max pages cap even when Older is still enabled', async () => {
-      const olderBtn = makeEl({ attrs: { role: 'button', 'aria-label': 'Older' } });
-      let olderClicks = 0;
-      olderBtn.addEventListener('click', () => olderClicks++);
-      const { win, doc } = bootBookmarklet({
+      const olderBtn = makeOlderButton();
+      const { win, panel } = bootBookmarklet({
         rows: [makeThreadRow('t1', 'a@example.com', 'A', 'Hello')],
         extraChildren: [olderBtn],
       });
-      const panel = doc.body.children[0];
-      const maxPagesInput = panel.querySelectorAll('input[type="number"]')[1];
-      maxPagesInput.value = '1';
-      maxPagesInput.dispatchEvent({ type: 'change', target: maxPagesInput });
+      setNumberInput(panel, 1, 1);
 
       await win.__gmailTopN.start();
-      assert.equal(olderClicks, 0);
+      assert.equal(olderBtn.clicks, 0);
       assert.equal(win.__gmailTopN.getSummary().pagesScanned, 1);
       assert.ok(findByPrefix(panel, 'Reached max pages cap (1).'));
     });
@@ -301,10 +302,8 @@ describe('Browser UI & scanner integration', () => {
           return fakeNow;
         }
       }
-      const olderBtn = makeEl({ attrs: { role: 'button', 'aria-label': 'Older' } });
-      let olderClicks = 0;
-      olderBtn.addEventListener('click', () => olderClicks++);
-      const { win, doc } = bootBookmarklet({
+      const olderBtn = makeOlderButton();
+      const { win, panel } = bootBookmarklet({
         rows: [makeThreadRow('t1', 'a@example.com', 'A', 'Hello')],
         extraChildren: [olderBtn],
         fastTimers: true,
@@ -312,26 +311,26 @@ describe('Browser UI & scanner integration', () => {
       });
 
       await win.__gmailTopN.start();
-      assert.equal(olderClicks, 2, 'one click plus one retry');
+      assert.equal(olderBtn.clicks, 2, 'one click plus one retry');
       assert.equal(win.__gmailTopN.getSummary().totalThreads, 1);
-      assert.ok(findByPrefix(doc.body.children[0], 'Stopped waiting for next page'));
+      assert.ok(findByPrefix(panel, 'Stopped waiting for next page'));
     });
 
     it('reports an error thrown mid-scan and keeps the threads scanned so far', async () => {
-      const olderBtn = makeEl({ attrs: { role: 'button', 'aria-label': 'Older' } });
+      const olderBtn = makeOlderButton();
       olderBtn.dispatchEvent = () => {
         throw new Error('boom');
       };
-      const { win, doc, errors } = bootBookmarklet({
+      const { win, panel, errors } = bootBookmarklet({
         rows: [makeThreadRow('t1', 'a@example.com', 'A', 'Hello')],
         extraChildren: [olderBtn],
       });
       await win.__gmailTopN.start();
       assert.equal(errors.length, 1);
       assert.equal(win.__gmailTopN.getSummary().totalThreads, 1);
-      assert.ok(findByPrefix(doc.body.children[0], 'Error during scan: boom (kept 1 threads).'));
+      assert.ok(findByPrefix(panel, 'Error during scan: boom (kept 1 threads).'));
       // The scanner returns to idle, so a new scan can start
-      assert.equal(findByText(doc.body.children[0], 'Start Scan').style.display, 'inline-block');
+      assert.equal(findByText(panel, 'Start Scan').style.display, 'inline-block');
     });
   });
 });
