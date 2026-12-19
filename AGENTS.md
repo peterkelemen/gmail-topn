@@ -10,6 +10,10 @@
 - **Page fingerprint parity:** `scanPageRows()` (used by `scanCurrentPage()`) and `pageFingerprint()` (used by `waitForPageChange()`) must stay in exact parity so rows with a thread ID but no parseable sender never cause false page-change detection.
 - **Transient `.Dj` visibility:** Gmail transiently hides `.Dj` during SPA `hashchange` transitions; keep `resolveRangeLabel()` / `state.lastRangeText` fallback active while scanning and refresh `renderStatus()` before `sleepWhileRunning(state.delayMs)`.
 
+## Versioning
+- `VERSION` (integer) and `VERSION_DATE` (ISO `YYYY-MM-DD`) at the top of `gmail-topn.js` are shown in the panel header and exposed as `__gmailTopN.version` / `.versionDate`.
+- Every commit that touches code in `gmail-topn.js` must increment `VERSION` by one and set `VERSION_DATE` to that day's date. Commits that touch only other files leave both alone.
+
 ## Verification
 Before every commit touching `gmail-topn.js`, `bookmarklet.js`, `scripts/build-bookmarklet.js`, or tests, run:
 ```bash
