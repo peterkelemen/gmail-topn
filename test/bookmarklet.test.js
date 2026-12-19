@@ -183,6 +183,29 @@ describe('Bookmarklet compactor & builder', () => {
     assert.deepEqual({ ...ctx.res }, { fn: 'NaN', C: 4, r: 1111, m: 1, n: 1 });
   });
 
+  it('treats / after an async function expression body as division, unless async ends its line', () => {
+    const sample = [
+      'const fns = [async function () {} / 2 // async expression',
+      ', async function* g() {} / 2 // async generator expression',
+      '];',
+      'let r = 0;',
+      'async function decl() {}',
+      '/ d /.test(" d ") && (r += 1);',
+      'const async = 1;',
+      'async',
+      'function sep() {}',
+      '/ s /.test(" s ") && (r += 10);',
+    ].join('\n');
+
+    const compacted = bookmarklet.compactJs(sample);
+    assert.equal(compacted.includes('expression'), false);
+    assert.ok(compacted.includes('/ d /') && compacted.includes('/ s /'));
+
+    const ctx = vm.createContext({});
+    vm.runInContext(compacted + '\nthis.res = { fns: fns.map(String), r };', ctx);
+    assert.deepEqual({ ...ctx.res, fns: [...ctx.res.fns] }, { fns: ['NaN', 'NaN'], r: 11 });
+  });
+
   it('leaves comment-like text in strings and templates, escapes, and CRLF line breaks intact', () => {
     const sample = [
       'const s = "/* x */" + \'// y\' + "a\\"b";',

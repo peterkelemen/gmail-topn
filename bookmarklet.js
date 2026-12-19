@@ -97,6 +97,13 @@
       frames.push(newFrame(kind, flags));
     }
 
+    // Index of the last non-whitespace token at or before `from`, or -1
+    function lastSignificantIndex(from) {
+      let k = from;
+      while (k >= 0 && tokens[k].type === 'ws') k -= 1;
+      return k;
+    }
+
     function pushWs(hasNewline) {
       const last = tokens[tokens.length - 1];
       if (last && last.type === 'ws') {
@@ -235,8 +242,19 @@
         // The next '{' opened in this frame is the expression's body: after `function` the
         // name and (params) come first, after `class` the name and `extends ...` clause
         if (isKeyword && (word === 'function' || word === 'class')) {
-          const last = tokens.findLast((t) => t.type !== 'ws');
-          if (startsExpression(last)) frames[frames.length - 1].bodyPending = true;
+          let k = lastSignificantIndex(tokens.length - 1);
+          // In `async function`, the expression starts at `async`; a line break between them
+          // makes `async` a separate statement (ASI), so only same-line `async` counts
+          if (
+            word === 'function' &&
+            k >= 0 &&
+            tokens[k].type === 'ident' &&
+            tokens[k].value === 'async' &&
+            !tokens[tokens.length - 1].hasNewline
+          ) {
+            k = lastSignificantIndex(k - 1);
+          }
+          if (startsExpression(tokens[k])) frames[frames.length - 1].bodyPending = true;
         }
         tokens.push({ type: 'ident', value: word, isControl });
         prevTokenKind =
