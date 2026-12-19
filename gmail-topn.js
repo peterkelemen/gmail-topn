@@ -16,6 +16,9 @@
 (function (root) {
   'use strict';
 
+  // Bump VERSION by one and set VERSION_DATE to today's date on every change to this file
+  const VERSION = 109;
+  const VERSION_DATE = '2026-12-19';
   const DEFAULT_UNREAD_QUERY = 'in:inbox is:unread';
   const DEFAULT_ORIGIN_AND_PATH = 'https://mail.google.com/mail/u/0/';
   const PANEL_ID = 'gts-floating-panel';
@@ -1146,10 +1149,17 @@
   }
 
   // Header
-  const headerTitle = el('div', {
-    text: 'Gmail Top N',
-    style: { fontWeight: '700', fontSize: '14px', color: COLOR_WHITE },
-  });
+  const headerTitle = el(
+    'div',
+    { style: { fontWeight: '700', fontSize: '14px', color: COLOR_WHITE } },
+    [
+      'Gmail Top N ',
+      el('span', {
+        text: `v${VERSION} · ${VERSION_DATE}`,
+        style: { fontWeight: '400', fontSize: '11px', color: '#dbeafe' },
+      }),
+    ]
+  );
   const headerSubtitle = el('div', {
     text: '100% local · Advanced Protection compatible',
     style: { fontSize: '11px', color: '#dbeafe' },
@@ -1879,7 +1889,8 @@
 
   // Expose convenient console handle
   win.__gmailTopN = {
-    version: '2.0.0',
+    version: VERSION,
+    versionDate: VERSION_DATE,
     show: () => {
       setMinimized(false);
       refreshViewContext();
@@ -1900,7 +1911,7 @@
   };
 
   console.info(
-    '%c[Gmail Top N] Loaded!%c Use the floating panel in the bottom-right corner (or window.__gmailTopN in Console).',
+    `%c[Gmail Top N v${VERSION} (${VERSION_DATE})] Loaded!%c Use the floating panel in the bottom-right corner (or window.__gmailTopN in Console).`,
     'color:#1a73e8;font-weight:bold;',
     'color:inherit;'
   );

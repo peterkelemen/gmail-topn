@@ -1045,9 +1045,12 @@ describe('Browser UI & scanner integration', () => {
       rows: [row1, row2],
     });
 
-    assert.equal(win.__gmailTopN.version, '2.0.0');
+    const { version, versionDate } = win.__gmailTopN;
+    assert.ok(Number.isInteger(version) && version >= 109);
+    assert.match(versionDate, /^\d{4}-\d{2}-\d{2}$/);
     assert.equal(doc.body.children.length, 2); // panel + pill
     const [panel, pill] = doc.body.children;
+    assert.ok(findByText(panel, `v${version} · ${versionDate}`));
 
     // Re-running restores the existing panel instead of duplicating it
     win.__gmailTopN.minimize();
