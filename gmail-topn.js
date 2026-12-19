@@ -1315,8 +1315,6 @@
   const startBtn = makeBtn('Start Scan', { primary: true }, startScan);
   const pauseBtn = makeBtn('Pause', { subtle: true }, togglePause);
   const stopBtn = makeBtn('Stop', { danger: true }, stopScan);
-  pauseBtn.style.display = 'none';
-  stopBtn.style.display = 'none';
 
   const makeLabeledControl = (label, input) =>
     el('label', { style: { ...FLEX_ROW, gap: '4px' } }, [label, input]);
