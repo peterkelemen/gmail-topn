@@ -11,7 +11,7 @@
 - **Transient `.Dj` visibility:** Gmail transiently hides `.Dj` during SPA `hashchange` transitions; keep `resolveRangeLabel()` / `state.lastRangeText` fallback active while scanning and refresh `renderStatus()` before `sleepWhileRunning(state.delayMs)`.
 
 ## Versioning
-- `VERSION` (integer) and `VERSION_DATE` (ISO `YYYY-MM-DD`) at the top of `gmail-topn.js` are shown in the panel header and exposed as `__gmailTopN.version` / `.versionDate`.
+- `VERSION` (integer) and `VERSION_DATE` (ISO `YYYY-MM-DD`) at the top of `gmail-topn.js` are shown in the panel header and exposed as `__gmailTopN.version` / `.versionDate`. `index.html` reads both from the fetched source by regex, so keep the exact `const VERSION = <n>;` / `const VERSION_DATE = 'YYYY-MM-DD';` declaration format.
 - Every commit that touches code in `gmail-topn.js` must increment `VERSION` by one and set `VERSION_DATE` to that day's date. Commits that touch only other files leave both alone.
 
 ## Verification

@@ -1048,6 +1048,10 @@ describe('Browser UI & scanner integration', () => {
     const { version, versionDate } = win.__gmailTopN;
     assert.ok(Number.isInteger(version) && version >= 109);
     assert.match(versionDate, /^\d{4}-\d{2}-\d{2}$/);
+    // index.html parses these exact declarations from the fetched source
+    const src = fs.readFileSync(path.join(__dirname, '..', 'gmail-topn.js'), 'utf8');
+    assert.equal(src.match(/const VERSION = (\d+);/)[1], String(version));
+    assert.equal(src.match(/const VERSION_DATE = '(\d{4}-\d{2}-\d{2})';/)[1], versionDate);
     assert.equal(doc.body.children.length, 2); // panel + pill
     const [panel, pill] = doc.body.children;
     assert.ok(findByText(panel, `v${version} · ${versionDate}`));
