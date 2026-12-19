@@ -75,7 +75,7 @@ Once the scan finishes (or even while paused):
 ## Export Options
 
 All exports are generated locally in your browser:
-- **CSV** — Exports the current tab (all Senders, Domains, or Subjects) with ranks, unread thread counts, `%`, Gmail queries, and direct multi-account Gmail URLs.
+- **CSV** — Exports the current tab (all Senders, Domains, or Subjects) with ranks, thread counts, `%`, Gmail queries, and direct multi-account Gmail URLs.
 - **HTML Report** — Downloadable offline checklist (Senders, Domains, and Subjects) with clickable Gmail links and checkboxes you can keep after closing the tab.
 - **Copy TSV** — Copies the current Top N tab directly to your clipboard for pasting into Google Sheets or Excel.
 - **JSON** — Full scan dataset.

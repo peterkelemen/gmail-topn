@@ -693,14 +693,14 @@ describe('Aggregation, deduplication & exports', () => {
     assert.ok(dCsv.includes('store.com'));
 
     const sCsv = gts.formatCsv(summary.subjects, 'subjects');
-    assert.ok(sCsv.startsWith('\uFEFFRank,Subject,Unread Threads'));
+    assert.ok(sCsv.startsWith('\uFEFFRank,Subject,Threads'));
     assert.ok(sCsv.includes('Big <Sale> & ""Deals""'));
 
     const tsv = gts.formatTsv(summary.senders, 'senders');
     assert.ok(tsv.includes('\tpromo@store.com\t'));
 
     const subjTsv = gts.formatTsv(summary.subjects, 'subjects');
-    assert.ok(subjTsv.startsWith('Rank\tSubject\tUnread Threads'));
+    assert.ok(subjTsv.startsWith('Rank\tSubject\tThreads'));
     assert.ok(subjTsv.includes('Big <Sale> & "Deals"'));
 
     // CSV and TSV share one column table per view
@@ -1086,7 +1086,7 @@ describe('Browser UI & scanner integration', () => {
     await new Promise((r) => setTimeout(r, 10));
 
     assert.equal(downloads.length, 3);
-    assert.ok(downloads[0].content.startsWith('\uFEFFRank,Domain,Unread Threads'));
+    assert.ok(downloads[0].content.startsWith('\uFEFFRank,Domain,Threads'));
     assert.ok(downloads[1].content.includes('<!doctype html>'));
     assert.equal(JSON.parse(downloads[2].content).domains[0].domain, 'acme.com');
     assert.equal(copied.length, 1);

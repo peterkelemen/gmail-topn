@@ -246,7 +246,7 @@
   const makeViewColumns = (idCols, extraCols) => [
     ['Rank', (x) => x.rank],
     ...idCols,
-    ['Unread Threads', (x) => x.threadCount],
+    ['Threads', (x) => x.threadCount],
     ['% of Scanned', (x) => x.pct.toFixed(2) + '%'],
     ...extraCols,
     ['Gmail Search Query', (x) => x.query],
