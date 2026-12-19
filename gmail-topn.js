@@ -17,7 +17,7 @@
   'use strict';
 
   // Bump VERSION by one and set VERSION_DATE to today's date on every change to this file
-  const VERSION = 109;
+  const VERSION = 110;
   const VERSION_DATE = '2026-12-19';
   const DEFAULT_UNREAD_QUERY = 'in:inbox is:unread';
   const DEFAULT_ORIGIN_AND_PATH = 'https://mail.google.com/mail/u/0/';
@@ -28,6 +28,30 @@
   const MIN_PANEL_WIDTH = 360;
   const MIN_PANEL_HEIGHT = 300;
   const VIEWPORT_MARGIN = 32;
+
+  // Scan pacing: how long to wait for Gmail to load the next page after clicking Older
+  const PAGE_LOAD_TIMEOUT_MS = 15000; // give up and keep results so far
+  const PAGE_POLL_INTERVAL_MS = 180; // how often to check for the new page
+  const OLDER_RETRY_AFTER_MS = 6000; // click Older once more in case Gmail ignored the first click
+  const PAGINATION_SEARCH_DEPTH = 4; // parent levels to climb from the .Dj counter to the toolbar
+
+  // Panel input limits and defaults
+  const DEFAULT_TOP_N = 10;
+  const MAX_TOP_N = 1000;
+  const MAX_PAGES_LIMIT = 5000;
+  const MAX_DELAY_MS = 5000;
+
+  // Gmail's obfuscated class names: update here when Gmail changes its markup
+  const SEL_THREAD_ROW = 'tr.zA'; // a conversation row in the message list
+  const SEL_SUBJECT = 'span.bog';
+  const SEL_SUBJECT_FALLBACK = 'span.bqe';
+  const SEL_DATE_CELL = 'td.xW'; // only used to fingerprint rows without a thread ID
+  const SEL_RANGE_COUNTER = '.Dj'; // the "1–50 of 2,345" page counter
+  const SEL_LOADING_BANNER = '.v1';
+  const CLASS_DISABLED_BUTTON = 'T-I-JE';
+  // English-only labels; other locales fall back to the .Dj toolbar search
+  const SEL_OLDER_BUTTON =
+    '[role="button"][aria-label="Older"], [role="button"][data-tooltip="Older"], button[aria-label="Older"]';
 
   function clampPanelSize(width, height, viewportWidth, viewportHeight) {
     const vpW = Number.isFinite(viewportWidth) && viewportWidth > 0 ? viewportWidth : 1280;
@@ -570,7 +594,7 @@
     if (visibleMains.length === 1) return visibleMains[0];
     if (visibleMains.length > 1) {
       const withRows = visibleMains.find(
-        (m) => m.querySelector('tr.zA, tr[role="row"], span[email]') !== null
+        (m) => m.querySelector(`${SEL_THREAD_ROW}, tr[role="row"], span[email]`) !== null
       );
       return withRows || visibleMains[visibleMains.length - 1];
     }
@@ -582,7 +606,7 @@
     if (!container) return [];
 
     // Primary: classic Gmail thread row class `tr.zA`
-    const rows = visibleAll(container, 'tr.zA', win);
+    const rows = visibleAll(container, SEL_THREAD_ROW, win);
     if (rows.length > 0) return rows;
 
     // Fallback: ARIA / structural rows that contain a sender email span
@@ -634,8 +658,8 @@
 
     // Subject extraction (prefer visible subject span)
     const subjectEl =
-      preferVisible(row, 'span.bog', win)[0] ||
-      row.querySelector('span.bqe') ||
+      preferVisible(row, SEL_SUBJECT, win)[0] ||
+      row.querySelector(SEL_SUBJECT_FALLBACK) ||
       row.querySelector('[data-legacy-thread-id]') ||
       row.querySelector('[data-thread-id]');
     const subject = subjectEl ? collapseWhitespace(subjectEl.textContent) : '';
@@ -643,7 +667,7 @@
     // Stable Gmail thread ID extraction (fall back to sender+subject+date fingerprint)
     let threadId = getDirectRowThreadId(row);
     if (!threadId) {
-      const dateEl = row.querySelector('td.xW span[title], td.xW');
+      const dateEl = row.querySelector(`${SEL_DATE_CELL} span[title], ${SEL_DATE_CELL}`);
       const dateText = dateEl
         ? collapseWhitespace(dateEl.getAttribute('title') || dateEl.textContent)
         : '';
@@ -654,7 +678,7 @@
   }
 
   function getPageRangeText(doc, win) {
-    const target = visibleAll(doc, '.Dj', win)[0];
+    const target = visibleAll(doc, SEL_RANGE_COUNTER, win)[0];
     return target ? collapseWhitespace(target.textContent) : '';
   }
 
@@ -702,17 +726,13 @@
     return (
       btn.disabled === true ||
       btn.getAttribute('aria-disabled') === 'true' ||
-      btn.classList.contains('T-I-JE')
+      btn.classList.contains(CLASS_DISABLED_BUTTON)
     );
   }
 
   function findOlderButton(doc, win) {
     // Strategy 1: English / localized ARIA or tooltip selectors on visible toolbar buttons
-    const directBtn = visibleAll(
-      doc,
-      '[role="button"][aria-label="Older"], [role="button"][data-tooltip="Older"], button[aria-label="Older"]',
-      win
-    )[0];
+    const directBtn = visibleAll(doc, SEL_OLDER_BUTTON, win)[0];
 
     if (directBtn) {
       return { button: directBtn, disabled: isButtonDisabled(directBtn) };
@@ -720,9 +740,9 @@
 
     // Strategy 2: Locale-agnostic — locate the visible `.Dj` range counter and take the 2nd
     // sibling pagination button (Newer = 1st, Older = 2nd) in its parent toolbar cluster.
-    for (const counter of visibleAll(doc, '.Dj', win)) {
+    for (const counter of visibleAll(doc, SEL_RANGE_COUNTER, win)) {
       let parent = counter.parentElement;
-      for (let depth = 0; depth < 4 && parent; depth++) {
+      for (let depth = 0; depth < PAGINATION_SEARCH_DEPTH && parent; depth++) {
         const navBtns = visibleAll(parent, '[role="button"], button', win).filter(
           (b) => b !== counter && !b.contains(counter) && !counter.contains(b)
         );
@@ -741,7 +761,7 @@
   }
 
   function isGmailLoading(doc, win) {
-    return visibleAll(doc, '.v1, [role="alert"]', win).some((el) =>
+    return visibleAll(doc, `${SEL_LOADING_BANNER}, [role="alert"]`, win).some((el) =>
       (el.textContent || '').toLowerCase().includes('loading')
     );
   }
@@ -903,7 +923,7 @@
   const state = {
     scanState: 'idle', // 'idle' | 'running' | 'paused' | 'stopping'
     activeTab: 'senders', // 'senders' | 'domains' | 'subjects'
-    topN: 10,
+    topN: DEFAULT_TOP_N,
     maxPages: 0, // 0 = unlimited
     delayMs: 0,
     filterText: '',
@@ -954,6 +974,7 @@
   const COLOR_BORDER = '#d1d5db';
   const COLOR_DIVIDER = '#e5e7eb';
   const COLOR_SUBTLE_BG = '#f3f4f6';
+  const COLOR_HEADER_MUTED = '#dbeafe';
   const TRUNCATE_STYLE = {
     whiteSpace: 'nowrap',
     overflow: 'hidden',
@@ -1156,13 +1177,13 @@
       'Gmail Top N ',
       el('span', {
         text: `v${VERSION} · ${VERSION_DATE}`,
-        style: { fontWeight: '400', fontSize: '11px', color: '#dbeafe' },
+        style: { fontWeight: '400', fontSize: '11px', color: COLOR_HEADER_MUTED },
       }),
     ]
   );
   const headerSubtitle = el('div', {
     text: '100% local · Advanced Protection compatible',
-    style: { fontSize: '11px', color: '#dbeafe' },
+    style: { fontSize: '11px', color: COLOR_HEADER_MUTED },
   });
   const minimizeBtn = makeBtn(
     'Minimize',
@@ -1291,9 +1312,9 @@
   // Controls row
   const topNInput = makeNumberInput({
     min: 1,
-    max: 1000,
+    max: MAX_TOP_N,
     value: state.topN,
-    fallback: 10,
+    fallback: DEFAULT_TOP_N,
     onChange: (val) => {
       state.topN = val;
       renderResults();
@@ -1301,7 +1322,7 @@
   });
   const maxPagesInput = makeNumberInput({
     min: 0,
-    max: 5000,
+    max: MAX_PAGES_LIMIT,
     value: state.maxPages,
     fallback: 0,
     title: '0 = scan all pages until the end',
@@ -1311,7 +1332,7 @@
   });
   const delayInput = makeNumberInput({
     min: 0,
-    max: 5000,
+    max: MAX_DELAY_MS,
     step: 50,
     width: '58px',
     value: state.delayMs,
@@ -1729,13 +1750,12 @@
 
   async function waitForPageChange(prevFingerprint, prevRangeText, olderBtn) {
     const start = Date.now();
-    const maxWaitMs = 15000;
     let retriedClick = false;
 
-    while (Date.now() - start < maxWaitMs) {
+    while (Date.now() - start < PAGE_LOAD_TIMEOUT_MS) {
       if (state.scanState === 'stopping') return 'stopped';
 
-      await sleep(180);
+      await sleep(PAGE_POLL_INTERVAL_MS);
 
       if (isGmailLoading(doc, win)) {
         continue;
@@ -1754,8 +1774,7 @@
         }
       }
 
-      // Retry click once after 6 seconds in case Gmail ignored the initial click
-      if (!retriedClick && Date.now() - start > 6000) {
+      if (!retriedClick && Date.now() - start > OLDER_RETRY_AFTER_MS) {
         retriedClick = true;
         const freshOlder = findOlderButton(doc, win);
         if (freshOlder && !freshOlder.disabled) {
