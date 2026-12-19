@@ -150,6 +150,39 @@ describe('Bookmarklet compactor & builder', () => {
     assert.deepEqual({ ...ctx.res }, { r: 1111, a: 3, tern: 3, opt: 2, nested: '2' });
   });
 
+  it('treats / after a function or class expression body as division, but after a declaration as a regex', () => {
+    const sample = [
+      'const fns = [function (a = {}) { return a; } / 2 // fn expression',
+      '];',
+      'const C = class { static valueOf() { return 8; } } / 2; // class expression',
+      'let r = 0;',
+      'function decl() {}',
+      '/ d /.test(" d ") && (r += 1);',
+      'class Decl {}',
+      '/ k /.test(" k ") && (r += 10);',
+      'const arrow = () => {}',
+      '/ a /.test(" a ") && (r += 100);',
+      'const o = { class: 1 }; if (o.class) {}',
+      '/ p /.test(" p ") && (r += 1000);',
+      // ++/-- on their own line apply to the next line (ASI), and the newline must survive
+      'let m = 1, n = 1',
+      'm',
+      '++',
+      'n',
+      'm',
+      '--',
+      'n',
+    ].join('\n');
+
+    const compacted = bookmarklet.compactJs(sample);
+    assert.equal(compacted.includes('expression'), false);
+    for (const rx of ['/ d /', '/ k /', '/ a /', '/ p /']) assert.ok(compacted.includes(rx), rx);
+
+    const ctx = vm.createContext({});
+    vm.runInContext(compacted + '\nthis.res = { fn: String(fns[0]), C, r, m, n };', ctx);
+    assert.deepEqual({ ...ctx.res }, { fn: 'NaN', C: 4, r: 1111, m: 1, n: 1 });
+  });
+
   it('leaves comment-like text in strings and templates, escapes, and CRLF line breaks intact', () => {
     const sample = [
       'const s = "/* x */" + \'// y\' + "a\\"b";',

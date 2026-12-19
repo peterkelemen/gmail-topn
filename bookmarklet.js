@@ -78,11 +78,23 @@
     // - kind: '(', '[', '{' or '${' (a template literal expression)
     // - isControl: '(' opens an if/while/for/with condition, so a regex may follow its ')'
     // - isObject: '{' opens an object literal, so '/' after its '}' is division
+    // - isExprBody: '{' opens the body of a function or class expression, so '/' after its
+    //   '}' is division too (unlike after a declaration's or an arrow function's body)
+    // - bodyPending: a `function`/`class` expression in this frame has not opened its body yet
     // - ternaries: unmatched ternary '?' count, so a ':' can be told apart from an object
     //   property colon (object follows) or a case/default/label colon (block follows)
-    const frames = [{ kind: 'top', isControl: false, isObject: false, ternaries: 0 }];
+    const newFrame = (kind, flags) => ({
+      kind,
+      isControl: false,
+      isObject: false,
+      isExprBody: false,
+      bodyPending: false,
+      ternaries: 0,
+      ...flags,
+    });
+    const frames = [newFrame('top')];
     function openFrame(kind, flags) {
-      frames.push({ kind, isControl: false, isObject: false, ternaries: 0, ...flags });
+      frames.push(newFrame(kind, flags));
     }
 
     function pushWs(hasNewline) {
@@ -218,7 +230,14 @@
         i += 1;
         while (i < len && isIdentPart(src[i])) i += 1;
         const word = src.slice(start, i);
-        const isControl = prevTokenKind !== 'dot' && CONTROL_PAREN_KEYWORDS.has(word);
+        const isKeyword = prevTokenKind !== 'dot';
+        const isControl = isKeyword && CONTROL_PAREN_KEYWORDS.has(word);
+        // The next '{' opened in this frame is the expression's body: after `function` the
+        // name and (params) come first, after `class` the name and `extends ...` clause
+        if (isKeyword && (word === 'function' || word === 'class')) {
+          const last = tokens.findLast((t) => t.type !== 'ws');
+          if (startsExpression(last)) frames[frames.length - 1].bodyPending = true;
+        }
         tokens.push({ type: 'ident', value: word, isControl });
         prevTokenKind =
           prevTokenKind !== 'dot' && REGEX_PRECEDING_KEYWORDS.has(word) ? 'expr' : 'value';
@@ -272,11 +291,14 @@
       } else if (ch === '[') {
         openFrame('[');
       } else if (ch === '{') {
-        openFrame('{', { isObject: startsExpression(last) });
+        openFrame('{', { isObject: startsExpression(last), isExprBody: frame.bodyPending });
+        frame.bodyPending = false;
       } else if (ch === ')' || ch === ']' || ch === '}') {
         if (frames.length > 1) frames.pop();
         closesValue =
-          ch === ']' || (ch === ')' && !frame.isControl) || (ch === '}' && frame.isObject);
+          ch === ']' ||
+          (ch === ')' && !frame.isControl) ||
+          (ch === '}' && (frame.isObject || frame.isExprBody));
       } else if (ch === '?') {
         // Skip `??`, `??=` and optional chaining `?.` (but not `cond?.5:1`)
         const isOptionalChain = next === '.' && !(src[i + 2] >= '0' && src[i + 2] <= '9');
