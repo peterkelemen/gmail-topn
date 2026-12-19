@@ -125,6 +125,31 @@ describe('Bookmarklet compactor & builder', () => {
     assert.deepEqual({ ...ctx.res }, { x: 4, t: '3', r: 111 });
   });
 
+  it('treats / after a case or labeled block as a regex, but after a property or ternary object as division', () => {
+    const sample = [
+      'let r = 0;',
+      'switch (1) {',
+      '  case 1: { r += 1; }',
+      '  / c /.test(" c ") && (r += 10);',
+      '}',
+      'outer: { r += 100; }',
+      '/ l /.test(" l ") && (r += 1000);',
+      'const six = { valueOf() { return 6; } };',
+      'const o = { a: { valueOf() { return 6; } } / 2, b: 1 };',
+      'const tern = r > 0 ? { valueOf() { return 9; } } / 3 : 0; // ternary',
+      'const opt = six?.valueOf ? { valueOf() { return 8; } } / 4 : 0;',
+      'const nested = `${r ? { v: 10 }.v / 5 : 0}`;',
+    ].join('\n');
+
+    const compacted = bookmarklet.compactJs(sample);
+    assert.equal(compacted.includes('ternary'), false);
+    assert.ok(compacted.includes('/ c /') && compacted.includes('/ l /'));
+
+    const ctx = vm.createContext({});
+    vm.runInContext(compacted + '\nthis.res = { r, a: o.a, tern, opt, nested };', ctx);
+    assert.deepEqual({ ...ctx.res }, { r: 1111, a: 3, tern: 3, opt: 2, nested: '2' });
+  });
+
   it('leaves comment-like text in strings and templates, escapes, and CRLF line breaks intact', () => {
     const sample = [
       'const s = "/* x */" + \'// y\' + "a\\"b";',

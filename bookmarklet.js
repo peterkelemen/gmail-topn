@@ -71,6 +71,9 @@
     const parenIsControl = [];
     // One entry per open '{': true when it opens an object literal, after which '/' is division
     const braceIsObject = [];
+    // Unmatched ternary '?' count per bracket level, so a ':' can be told apart from a
+    // case/default/label colon (block follows) or an object property colon (object follows)
+    const ternaryDepths = [0];
 
     function pushWs(hasNewline) {
       const last = tokens[tokens.length - 1];
@@ -99,6 +102,7 @@
           i += 2;
           tokens.push({ type: 'other', value: src.slice(start, i) });
           templateBraceDepths.push(0);
+          ternaryDepths.push(0);
           prevTokenKind = 'expr';
           return;
         }
@@ -228,6 +232,7 @@
           templateBraceDepths[templateBraceDepths.length - 1] += 1;
         } else if (templateBraceDepths[templateBraceDepths.length - 1] === 0) {
           templateBraceDepths.pop();
+          ternaryDepths.pop();
           tokens.push({ type: 'other', value: '}' });
           i += 1;
           consumeTemplateBody();
@@ -262,14 +267,30 @@
         braceIsObject.push(
           !!last &&
             (last.type === 'punct'
-              ? !BLOCK_PRECEDING_PUNCT.has(last.value)
+              ? !BLOCK_PRECEDING_PUNCT.has(last.value) && !last.opensBlock
               : last.type === 'ident' && OBJECT_PRECEDING_KEYWORDS.has(last.value))
         );
       }
       const closesControlParen = ch === ')' && parenIsControl.pop() === true;
       const closesObject = ch === '}' && braceIsObject.pop() === true;
 
-      tokens.push({ type: 'punct', value: ch });
+      // A ':' that ends a case/default clause or a label (not a ternary or object property)
+      let opensBlock = false;
+      const top = ternaryDepths.length - 1;
+      if (ch === '(' || ch === '[' || ch === '{') {
+        ternaryDepths.push(0);
+      } else if (ch === ')' || ch === ']' || ch === '}') {
+        if (top > 0) ternaryDepths.pop();
+      } else if (ch === '?') {
+        // Skip `??`, `??=` and optional chaining `?.` (but not `cond?.5:1`)
+        const isOptionalChain = next === '.' && !(src[i + 2] >= '0' && src[i + 2] <= '9');
+        if (next !== '?' && src[i - 1] !== '?' && !isOptionalChain) ternaryDepths[top] += 1;
+      } else if (ch === ':') {
+        if (ternaryDepths[top] > 0) ternaryDepths[top] -= 1;
+        else opensBlock = braceIsObject[braceIsObject.length - 1] !== true;
+      }
+
+      tokens.push({ type: 'punct', value: ch, opensBlock });
       i += 1;
       if (ch === '.') prevTokenKind = 'dot';
       else if ((ch === ')' && !closesControlParen) || ch === ']' || closesObject) {
