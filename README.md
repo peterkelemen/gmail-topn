@@ -95,5 +95,5 @@ __gmailTopN.show()
 
 Requires Node.js (zero external dependencies):
 ```bash
-node --test 'test/*.test.js'
+node --test test/*.test.js
 ```

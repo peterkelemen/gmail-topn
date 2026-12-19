@@ -17,7 +17,7 @@
 ## Verification
 Before every commit touching `gmail-topn.js`, `bookmarklet.js`, `scripts/build-bookmarklet.js`, or tests, run:
 ```bash
-prettier --check '**/*.js' && node --test 'test/*.test.js' && node scripts/build-bookmarklet.js > /dev/null
+prettier --check '**/*.js' && node --test test/*.test.js && node scripts/build-bookmarklet.js > /dev/null
 ```
 Formatting follows `.prettierrc.json` (Prettier 3, run as a globally installed dev tool; the project itself stays dependency-free). Format JS with `prettier --write '**/*.js'`; `index.html` is hand-formatted.
 Report test pass count and resulting bookmarklet size. Tests are split by area (`pure-helpers`, `gmail-dom`, `aggregation`, `security`, `bookmarklet`, `ui`); the shared mock DOM lives in `test/support/mock-dom.js`, outside the `*.test.js` glob. In Node `vm` browser tests, `.unref()` mocked `setTimeout` handles so UI toast timers (`showFeedback`) do not stall test exit.
