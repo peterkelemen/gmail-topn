@@ -26,6 +26,9 @@
     'yield',
   ]);
 
+  // A regex, not division, may follow the closing paren of these statements: `if (x) /re/.test(s)`
+  const CONTROL_PAREN_KEYWORDS = new Set(['if', 'while', 'for', 'with']);
+
   function isIdentStart(ch) {
     return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch === '_' || ch === '$';
   }
@@ -48,6 +51,8 @@
     // 'expr': '/' starts a regex literal; 'value': '/' is division; 'dot': after '.', next ident is a property name
     let prevTokenKind = 'expr';
     const templateBraceDepths = [];
+    // One entry per open '(': true when it opens an if/while/for/with condition
+    const parenIsControl = [];
 
     function pushWs(hasNewline) {
       const last = tokens[tokens.length - 1];
@@ -182,7 +187,8 @@
         i += 1;
         while (i < len && isIdentPart(src[i])) i += 1;
         const word = src.slice(start, i);
-        tokens.push({ type: 'ident', value: word });
+        const isControl = prevTokenKind !== 'dot' && CONTROL_PAREN_KEYWORDS.has(word);
+        tokens.push({ type: 'ident', value: word, isControl });
         prevTokenKind =
           prevTokenKind !== 'dot' && REGEX_PRECEDING_KEYWORDS.has(word) ? 'expr' : 'value';
         continue;
@@ -231,9 +237,17 @@
         continue;
       }
 
+      if (ch === '(') {
+        const last = tokens.findLast((t) => t.type !== 'ws');
+        parenIsControl.push(!!last && last.isControl === true);
+      }
+      const closesControlParen = ch === ')' && parenIsControl.pop() === true;
+
       tokens.push({ type: 'punct', value: ch });
       i += 1;
-      prevTokenKind = ch === '.' ? 'dot' : ch === ')' || ch === ']' ? 'value' : 'expr';
+      if (ch === '.') prevTokenKind = 'dot';
+      else if ((ch === ')' && !closesControlParen) || ch === ']') prevTokenKind = 'value';
+      else prevTokenKind = 'expr';
     }
 
     return tokens;

@@ -84,6 +84,47 @@ describe('Bookmarklet compactor & builder', () => {
     assert.deepEqual({ ...ctx.res }, { a: 1, s: 2, sum: 3, fn: 6, n: 7, m: 1, asi: 30, big: 1104 });
   });
 
+  it('treats / after an if/while/for condition as a regex, but after a call or property as division', () => {
+    const sample = [
+      'let r = 0;',
+      'if (true) / a b /.test(" a b ") && (r += 1);',
+      'if (1) /\\/*x/.test("/x") && (r += 10);',
+      'let n = 0;',
+      'while (n < 1) / q /.test(" q ") && n++;',
+      'const o = { if(v) { return 8 * v; } };',
+      'const f = (v) => v;',
+      'const div = o.if (2) / 4 / 2 + f(9) / 3;',
+    ].join('\n');
+
+    const compacted = bookmarklet.compactJs(sample);
+    assert.ok(compacted.includes('/ a b /'), 'regex spaces must survive');
+    assert.ok(compacted.includes('/ q /'), 'regex spaces must survive');
+
+    const ctx = vm.createContext({});
+    vm.runInContext(compacted + '\nthis.res = { r, n, div };', ctx);
+    assert.deepEqual({ ...ctx.res }, { r: 11, n: 1, div: 5 });
+  });
+
+  it('leaves comment-like text in strings and templates, escapes, and CRLF line breaks intact', () => {
+    const sample = [
+      'const s = "/* x */" + \'// y\' + "a\\"b";',
+      'const t = `a // no ${1 /* gone */ + 1} /* kept */ \\` ${`${`${2}`}`}`;',
+      'const rx = /"/.test(\'"\') && /`/.test("`");',
+      'function g() { return',
+      '1 }',
+    ].join('\r\n');
+
+    const compacted = bookmarklet.compactJs(sample);
+    assert.equal(compacted.includes('gone'), false);
+
+    const ctx = vm.createContext({});
+    vm.runInContext(compacted + '\nthis.res = { s, t, rx, g: g() };', ctx);
+    assert.deepEqual(
+      { ...ctx.res },
+      { s: '/* x */// ya"b', t: 'a // no 2 /* kept */ ` 2', rx: true, g: undefined }
+    );
+  });
+
   it('builds a valid, self-contained bookmarklet URI from gmail-topn.js under 64 KB', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', 'gmail-topn.js'), 'utf8');
     const url = bookmarklet.buildBookmarkletUrl(src);
