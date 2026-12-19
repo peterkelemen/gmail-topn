@@ -5,6 +5,18 @@
  * - index.html (GitHub Pages landing page — builds the bookmarklet live from ./gmail-topn.js)
  * - scripts/build-bookmarklet.js (Node.js CLI helper)
  * - test/*.test.js (automated tests)
+ *
+ * The compactor is a lexer, not a parser: it guesses whether each `/` starts a regex or is
+ * division from the tokens before it, and whether each `{` opens an object, a block, or a
+ * function/class expression body. Known gaps, where it guesses wrong and can emit broken
+ * code (for example by joining a `// comment` with the next line):
+ * - Identifiers must be ASCII: a non-ASCII letter or `\u` escape in a name breaks spacing
+ *   (`const é = 1` becomes `consté=1`) and the `/` guess after it.
+ * - `await` and `yield` used as variable names (non-module code): a `/` after them is
+ *   read as a regex.
+ * - A function expression in a class's `extends` clause (`class extends function () {} {}`):
+ *   the class body is read as a block, so a `/` after it is read as a regex.
+ * gmail-topn.js avoids all of these. Handle a new case only when real code needs it.
  */
 (function (root) {
   'use strict';
