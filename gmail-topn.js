@@ -17,6 +17,7 @@
   'use strict';
 
   const DEFAULT_UNREAD_QUERY = 'in:inbox is:unread';
+  const DEFAULT_ORIGIN_AND_PATH = 'https://mail.google.com/mail/u/0/';
   const PANEL_ID = 'gts-floating-panel';
   const PILL_ID = 'gts-minimized-pill';
   const DEFAULT_PANEL_WIDTH = 520;
@@ -217,7 +218,7 @@
   }
 
   function buildGmailSearchUrl(originAndPath, query) {
-    const base = (originAndPath || 'https://mail.google.com/mail/u/0/').replace(/#.*$/, '');
+    const base = (originAndPath || DEFAULT_ORIGIN_AND_PATH).replace(/#.*$/, '');
     return base + buildGmailSearchHash(query);
   }
 
@@ -404,7 +405,7 @@
   function aggregateResults(threadsMap, options) {
     const opts = options || {};
     const baseQuery = opts.baseQuery || DEFAULT_UNREAD_QUERY;
-    const originAndPath = opts.originAndPath || 'https://mail.google.com/mail/u/0/';
+    const originAndPath = opts.originAndPath || DEFAULT_ORIGIN_AND_PATH;
     const totalThreads = threadsMap.size;
 
     const getOrCreate = (map, key, factory) => {
@@ -1213,7 +1214,7 @@
       minWidth: '0',
     },
   });
-  const NAV_UNREAD_MSG = 'Navigating to in:inbox is:unread…';
+  const NAV_UNREAD_MSG = `Navigating to ${DEFAULT_UNREAD_QUERY}…`;
   let onDefaultView = false;
   let navRefreshTimer = 0;
   const goUnreadBtn = makeBtn(
@@ -1225,7 +1226,7 @@
       if (state.threads.size === 0) {
         state.statusMessage = NAV_UNREAD_MSG;
       } else {
-        showFeedback('Opened in:inbox is:unread');
+        showFeedback(`Opened ${DEFAULT_UNREAD_QUERY}`);
       }
       renderStatus();
       win.clearTimeout(navRefreshTimer);
@@ -1809,7 +1810,7 @@
 
         if (pageResult.rowCount === 0 && state.pagesScanned === 0) {
           state.statusMessage =
-            'No email rows detected on this page. Make sure you are on a Gmail message list (e.g. in:inbox is:unread).';
+            `No email rows detected on this page. Make sure you are on a Gmail message list (e.g. ${DEFAULT_UNREAD_QUERY}).`;
           break;
         }
 
