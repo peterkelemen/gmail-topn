@@ -4,7 +4,7 @@
  * Shared by:
  * - index.html (GitHub Pages landing page — builds the bookmarklet live from ./gmail-topn.js)
  * - scripts/build-bookmarklet.js (Node.js CLI helper)
- * - test/gmail-topn.test.js (automated tests)
+ * - test/*.test.js (automated tests)
  */
 (function (root) {
   'use strict';
