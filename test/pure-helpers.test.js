@@ -2,7 +2,6 @@
 
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
-const path = require('node:path');
 
 const gts = require('../gmail-topn.js');
 const { makeEl, makeDoc } = require('./support/mock-dom.js');
